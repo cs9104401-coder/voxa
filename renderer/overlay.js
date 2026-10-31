@@ -3,9 +3,9 @@
 /*
  * Voxa overlay glue.
  *
- * The visual kit (CSS, VoxaMascot, VoxaNotch) is copied verbatim from the
- * locked drop-in. This file owns only the bridge between the real overlay
- * snapshot / IPC channels and the kit API.
+ * The visual kit (CSS, VoxaMascot, VoxaNotch) is copied from the locked
+ * drop-in with small compatibility hooks. This file owns only the bridge
+ * between the real overlay snapshot / IPC channels and the kit API.
  */
 
 const api = window.voiceAgent;
@@ -78,6 +78,8 @@ let hideAckTimer = 0;
 let lastPillKey = '';
 let lastNotificationId = '';
 let restoredChatAfterStop = false;
+let syncedMediaKey = null;
+let lastStageKey = '';
 
 function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -219,6 +221,8 @@ const notch = kit.mount(root, {
   renderText: renderMarkdown
 });
 
+notch.media.options({ autoShow: false, hover: false, equalizer: true, art: true, tint: true });
+
 if (window.VoxaOverlayExtras) {
   extras = window.VoxaOverlayExtras.mount({
     api,
@@ -319,20 +323,8 @@ function viewFor(snap) {
         })
       };
     }
-    case 'media': {
-      const media = snap.media && typeof snap.media === 'object' ? snap.media : null;
-      const title = media?.title ? String(media.title) : 'Now playing';
-      const artist = media?.artist ? String(media.artist) : '';
-      return {
-        state: 'idle',
-        options: compactWhenCollapsed({
-          title: 'Now playing',
-          text: artist ? `${title} — ${artist}` : title,
-          mode,
-          size: 'medium'
-        })
-      };
-    }
+    case 'media':
+      return { state: 'media', options: { title: 'Now playing', mode } };
     case 'idle':
     default:
       return {
@@ -389,18 +381,65 @@ function applySettings(snap) {
   }
 }
 
+function syncMediaState() {
+  const source = snapshot.status === 'media' && snapshot.visible && snapshot.media && typeof snapshot.media === 'object'
+    ? snapshot.media
+    : null;
+  if (!source) {
+    if (syncedMediaKey !== null || notch.media.get()) {
+      syncedMediaKey = null;
+      notch.media.clear();
+    }
+    return;
+  }
+  const info = {
+    app: String(source.app || ''),
+    title: String(source.title || 'Unknown title'),
+    artist: String(source.artist || ''),
+    playing: Boolean(source.playing)
+  };
+  const position = Number(source.position);
+  const duration = Number(source.duration);
+  if (Number.isFinite(position) && position >= 0) info.position = position;
+  if (Number.isFinite(duration) && duration > 0) info.duration = duration;
+  const key = JSON.stringify([info.app, info.title, info.artist, info.playing]);
+  if (key === syncedMediaKey) return;
+  syncedMediaKey = key;
+  notch.media.set(info);
+}
+
 function renderSurface() {
   if (!snapshot.visible) {
     renderedSignature = '';
     lastRectsKey = '';
     lastHit = null;
+    if (syncedMediaKey !== null) {
+      syncedMediaKey = null;
+      notch.media.clear();
+    }
     notch.fold();
     notch.pillClear();
     lastPillKey = '';
     return;
   }
   applySettings(snapshot);
+  syncMediaState();
+  const stageKey = `${snapshot.notchScale}|${snapshot.notchPosition}|${snapshot.notchOffsetY}`;
+  if (stageKey !== lastStageKey) {
+    lastStageKey = stageKey;
+    lastHit = null;
+    requestAnimationFrame(() => {
+      if (!snapshot.visible) return;
+      notch.getHitRect();
+      scheduleHitRects();
+    });
+  }
   const view = viewFor(snapshot);
+  if (view.state === 'media' && !notch.media.get()) {
+    updateActivityPill();
+    syncChatState();
+    return;
+  }
   const signature = JSON.stringify({
     state: view.state,
     options: view.options,
@@ -664,6 +703,12 @@ notch.onAction = (action) => {
       api.overlay.cancelDownload?.();
       return;
     }
+    if (action === 'media-toggle' || action === 'media-prev' || action === 'media-next') {
+      const command = action === 'media-toggle' ? 'toggle' : action === 'media-prev' ? 'previous' : 'next';
+      api.overlay.mediaControl(command);
+      return;
+    }
+    if (action === 'media-seek') return;
     if (action === 'collapse') {
       if (chatView.open && snapshot.status === 'chat') api.chat.close();
       else api.overlay.expand('collapsed');

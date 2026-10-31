@@ -18,21 +18,21 @@
 /* --- stage geometry ------------------------------------------------------ */
 
 .vx-notch {
-  transform: translateX(-50%) scale(var(--vxe-notch-scale, 1));
+  transform: translateX(-50%) scale(calc(var(--vxe-notch-scale, 1) * var(--vx-sx, 1)), calc(var(--vxe-notch-scale, 1) * var(--vx-sy, 1)));
   transform-origin: top center;
 }
 
 body[data-notch-position="left"] .vx-notch {
   left: 18px;
   right: auto;
-  transform: scale(var(--vxe-notch-scale, 1));
+  transform: scale(calc(var(--vxe-notch-scale, 1) * var(--vx-sx, 1)), calc(var(--vxe-notch-scale, 1) * var(--vx-sy, 1)));
   transform-origin: top left;
 }
 
 body[data-notch-position="right"] .vx-notch {
   left: auto;
   right: 18px;
-  transform: scale(var(--vxe-notch-scale, 1));
+  transform: scale(calc(var(--vxe-notch-scale, 1) * var(--vx-sx, 1)), calc(var(--vxe-notch-scale, 1) * var(--vx-sy, 1)));
   transform-origin: top right;
 }
 

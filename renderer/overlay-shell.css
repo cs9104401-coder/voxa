@@ -1,7 +1,12 @@
-/* Window shell only. The notch, mascot, and pill styling live untouched in notch-kit.css. */
+/* Window shell only. The notch, mascot, and pill styling live untouched in notch.css. */
 :root {
   --spring: cubic-bezier(.2, .9, .25, 1.12);
+  --spring-bounce: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
   --ember: #ff6b2c;
+  --vx-accent: #ff6b2c;
+  --vx-sx: 1;
+  --vx-sy: 1;
 }
 
 html,
