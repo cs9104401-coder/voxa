@@ -1394,6 +1394,29 @@ async function switchWhisperModel(model) {
   return whisperHealthSummary(health);
 }
 
+const ASR_READY_WAIT_MS = 180000;
+
+// Poll the optional service until the selected engine reports ready. Returns
+// the ready status, or a reason when the wait cannot succeed (stopped, error,
+// unavailable, or still loading when the budget runs out).
+async function waitForAsrLoad(engine, signal) {
+  const deadline = Date.now() + ASR_READY_WAIT_MS;
+  while (Date.now() < deadline) {
+    if (signal?.aborted) throw new Error('Cancelled.');
+    const status = await asrService.peekStatus().catch(() => null);
+    if (status?.status === 'ready' && status.active_model === engine.id) return { status, reason: '' };
+    if (!asrService.isRunning()) return { status: null, reason: 'stopped' };
+    if (status && (status.available === false || status.downloaded === false)) return { status: null, reason: 'stopped' };
+    const raw = String(status?.status || '').toLowerCase();
+    if (raw === 'error' || raw === 'canceled') return { status: null, reason: 'stopped' };
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 500);
+      if (signal?.aborted) { clearTimeout(timer); resolve(); }
+    });
+  }
+  return { status: null, reason: 'timeout' };
+}
+
 async function transcribeAudio(audio, mime, signal) {
   const bytes = toBuffer(audio);
   if (!bytes.length) throw new Error('No audio was captured.');
@@ -1415,9 +1438,18 @@ async function transcribeAudio(audio, mime, signal) {
     }
     const knownReady = asrLastStatus?.status === 'ready' && asrLastStatus.active_model === engine.id;
     if (!knownReady) {
-      const readyStatus = await asrService.peekStatus().catch(() => null);
+      let readyStatus = await asrService.peekStatus().catch(() => null);
       if (readyStatus?.status !== 'ready' || readyStatus.active_model !== engine.id) {
-        throw new Error(`${engine.label} is not loaded. Open Dictation and choose Load model before recording.`);
+        // The service auto-loads on startup, so a hotkey pressed in that window
+        // used to fail the whole turn with the audio already captured. Wait for
+        // the in-flight load instead of discarding what the user just said.
+        const waited = await waitForAsrLoad(engine, signal);
+        if (!waited.status) {
+          throw new Error(waited.reason === 'timeout'
+            ? `${engine.label} is still loading. Wait for it to finish, then try again.`
+            : `${engine.label} is not loaded. Open Dictation and choose Load model before recording.`);
+        }
+        readyStatus = waited.status;
       }
       asrLastStatus = readyStatus;
     }
