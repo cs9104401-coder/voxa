@@ -403,7 +403,12 @@ function syncMediaState() {
   if (Number.isFinite(position) && position >= 0) info.position = position;
   if (Number.isFinite(duration) && duration > 0) info.duration = duration;
   const key = JSON.stringify([info.app, info.title, info.artist, info.playing]);
-  if (key === syncedMediaKey) return;
+  if (key === syncedMediaKey) {
+    const current = notch.media.get();
+    const drift = current && info.position !== undefined ? Math.abs(current.position - info.position) : 0;
+    if (drift > 2) notch.media.set({ position: info.position });
+    return;
+  }
   syncedMediaKey = key;
   notch.media.set(info);
 }
@@ -667,7 +672,7 @@ function applyChatHistory(payload) {
 }
 
 /* --- Actions -------------------------------------------------------------- */
-notch.onAction = (action) => {
+notch.onAction = (action, value) => {
   try {
     if (action === 'stop') {
       if (chatView.open && snapshot.status === 'chat') {
@@ -708,7 +713,11 @@ notch.onAction = (action) => {
       api.overlay.mediaControl(command);
       return;
     }
-    if (action === 'media-seek') return;
+    if (action === 'media-seek') {
+      const position = Number(value);
+      if (Number.isFinite(position) && position >= 0) api.overlay.mediaControl('seek', position);
+      return;
+    }
     if (action === 'collapse') {
       if (chatView.open && snapshot.status === 'chat') api.chat.close();
       else api.overlay.expand('collapsed');

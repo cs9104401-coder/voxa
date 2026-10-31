@@ -224,7 +224,7 @@ contextBridge.exposeInMainWorld('voiceAgent', {
     pauseDismiss: () => send('overlay:dismiss-pause'),
     resumeDismiss: () => send('overlay:dismiss-resume'),
     dismissNotification: (id) => send('overlay:notification-dismiss', { id: String(id || '') }),
-    mediaControl: (action) => send('overlay:media-control', { action: String(action || '') }),
+    mediaControl: (action, value) => send('overlay:media-control', { action: String(action || ''), ...(Number.isFinite(Number(value)) ? { value: Number(value) } : {}) }),
     feedToggle: () => send('overlay:feed-toggle', {}),
     openSettings: () => send('overlay:open-settings', {}),
     pauseToggle: () => send('overlay:pause-toggle'),

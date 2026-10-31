@@ -503,6 +503,53 @@ function checkTtsSegmenter() {
   }
 }
 
+function checkMediaNormalization() {
+  try {
+    const { normalizeMedia } = require('./lib/media-smtc.cjs');
+    const playing = normalizeMedia({
+      active: true,
+      title: 'Track one',
+      artist: 'Artist',
+      app: 'Spotify.exe',
+      status: 'Playing',
+      canPlay: true,
+      canPause: false,
+      canNext: true,
+      canPrev: false,
+      canSeek: true,
+      position: 61.5,
+      duration: 200
+    });
+    const paused = normalizeMedia({
+      active: true, title: 'Track one', status: 'Paused', canSeek: false, position: 12, duration: 200
+    });
+    const noTimeline = normalizeMedia({ active: true, title: 'Live radio', status: 'Playing' });
+    const untitled = normalizeMedia({ active: true, artist: 'Artist', status: 'Playing' });
+    const inactive = normalizeMedia({ active: false });
+    const failed = normalizeMedia({ active: false, error: 'no manager' });
+    const cases = [
+      ['playing metadata', playing && playing.playing === true && playing.title === 'Track one'],
+      ['position seconds', playing && playing.position === 61.5],
+      ['duration seconds', playing && playing.duration === 200],
+      ['seek capability', playing && playing.canSeek === true],
+      ['app name cleaned', playing && playing.app === 'Spotify'],
+      ['paused state', paused && paused.playing === false && paused.canSeek === false],
+      ['timeline optional', noTimeline && !('position' in noTimeline) && !('duration' in noTimeline)],
+      ['missing title falls back', untitled && untitled.title === 'Unknown title'],
+      ['inactive clears', inactive === null],
+      ['watcher error surfaces', failed && failed.error === 'no manager']
+    ];
+    const failures = cases.filter(([, ok]) => !ok).map(([name]) => name);
+    record(
+      'SMTC media normalization',
+      failures.length === 0,
+      failures.length ? `failed: ${failures.join('; ')}` : `${cases.length} watcher payload cases passed.`
+    );
+  } catch (error) {
+    record('SMTC media normalization', false, error.stack || error.message);
+  }
+}
+
 function checkTtsSettings() {
   try {
     const { defaults } = require('./lib/constants.cjs');
@@ -714,6 +761,7 @@ function run() {
   checkTtsSegmenter();
   checkIslandDownload();
   checkIslandDwell();
+  checkMediaNormalization();
   checkTtsSettings();
   checkAsrSettings();
   if (process.argv.includes('--static-only')) {

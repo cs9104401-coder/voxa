@@ -3465,6 +3465,7 @@ function showMediaOverlay() {
 }
 
 function broadcastMediaState(next) {
+  const previous = mediaLast;
   mediaLast = next;
   if (!next) {
     overlay?.setState({ media: null });
@@ -3476,9 +3477,14 @@ function broadcastMediaState(next) {
     popRestingPill();
     return;
   }
+  // Timeline ticks arrive about every two seconds. They refresh the progress
+  // bar but must not re-show the card or reset its hide timer; only metadata
+  // and transport changes own the stage.
+  const changed = !previous || ['app', 'title', 'artist', 'playing'].some((key) => next[key] !== previous[key]);
   // Keep pill data fresh even while a turn or a preview owns the stage; the
   // pill itself only surfaces when nothing else is showing.
   overlay?.setState({ media: next });
+  if (!changed) return;
   if (currentTurn || turnRunning) return;
   const current = overlay?.state();
   if (!current) return;
@@ -4010,11 +4016,20 @@ function registerIpc() {
   }, ['overlay']);
   listen('overlay:media-control', (payload) => {
     const action = typeof payload?.action === 'string' ? payload.action : '';
-    if (!['toggle', 'next', 'previous'].includes(action)) {
+    if (!['toggle', 'next', 'previous', 'seek'].includes(action)) {
       logger.warn('media', `Ignored unknown media control: ${action}`);
       return;
     }
-    void mediaController?.runCommand(action).then((result) => {
+    let options;
+    if (action === 'seek') {
+      const value = Number(payload?.value);
+      if (!Number.isFinite(value) || value < 0 || value > 86400) {
+        logger.warn('media', `Ignored invalid seek position: ${payload?.value}`);
+        return;
+      }
+      options = { value };
+    }
+    void mediaController?.runCommand(action, options).then((result) => {
       if (!result.ok) logger.info('media', `Control '${action}' not delivered: ${result.reason}`);
       else logger.info('media', `Control '${action}' delivered.`);
     });
