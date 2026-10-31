@@ -1903,6 +1903,12 @@ function foldChatToIdle() {
     speaking: false
   });
   overlay?.setKeyboardFocus(false);
+  // Closing chat while listening is paused must not decay into the idle pill:
+  // that hides the paused state (and then the pill itself) until the next save.
+  if (settings.paused) {
+    showPausedNotch();
+    return true;
+  }
   scheduleOverlayHide(CHAT_LINGER_MS);
   return true;
 }
@@ -3454,7 +3460,7 @@ function showPausedNotch() {
   overlay.show({
     status: 'paused',
     mode: settings.mode,
-    message: 'Listening paused. Click the notch to resume.',
+    message: 'Paused. Click to resume.',
     approval: null,
     canCopy: false,
     streaming: false,

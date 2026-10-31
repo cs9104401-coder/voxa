@@ -336,9 +336,11 @@ function viewFor(snap) {
     case 'media':
       return { state: 'media', options: { title: 'Now playing', mode } };
     case 'paused':
+      // Compact shows only the sleeping mascot, which reads as idle; keep the
+      // pill wide enough to display the resume hint.
       return {
         state: 'paused',
-        options: { text: message || 'Listening paused. Click the notch to resume.', mode, size: 'compact' }
+        options: { text: message || 'Paused. Click to resume.', mode, size: 'medium' }
       };
     case 'idle':
     default:
