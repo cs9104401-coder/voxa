@@ -52,6 +52,7 @@ let snapshot = {
   notchBehavior: 'auto',
   notchCast: 'bob',
   notchPalette: 'auto',
+  notchMotion: 'on',
   companionFollow: true,
   notchFx: true,
   companionAffection: true,
@@ -74,6 +75,9 @@ let renderedSignature = '';
 let lastAppliedStyle = '';
 let lastAppliedCompanion = null;
 let lastAppliedCast = '';
+let lastAppliedMotion = '';
+const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+motionQuery?.addEventListener?.('change', () => { if (snapshot.notchMotion === 'system') applySettings(snapshot); });
 let lastAppliedPalette = '';
 let lastAppliedFollow = null;
 let lastAppliedFx = null;
@@ -392,6 +396,13 @@ function applySettings(snap) {
   if (companion !== lastAppliedCompanion) {
     lastAppliedCompanion = companion;
     notch.setCompanion(companion);
+  }
+  const motionPref = ['on', 'system', 'off'].includes(snap.notchMotion) ? snap.notchMotion : 'on';
+  const motion = motionPref === 'off' || (motionPref === 'system' && motionQuery.matches) ? 'off' : 'on';
+  if (motion !== lastAppliedMotion) {
+    lastAppliedMotion = motion;
+    document.documentElement.dataset.motion = motion;
+    notch.setMotion(motion);
   }
   const cast = ['bob', 'girl', 'boy', 'couple'].includes(snap.notchCast) ? snap.notchCast : 'bob';
   if (cast !== lastAppliedCast) {

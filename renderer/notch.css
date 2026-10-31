@@ -44,7 +44,7 @@
 .vx-notch[data-size=expanded] .vx-slot{width:70px;height:70px}
 .vx-notch[data-size=expanded] .vx-head{display:flex}
 .vx-notch[data-size=expanded] .vx-actions{display:flex}
-.vx-notch[data-size=expanded] .vx-text{display:block;font-size:15px;line-height:1.5;overflow:hidden}
+.vx-notch[data-size=expanded] .vx-text{display:block;font-size:15px;line-height:1.5;overflow:auto;min-height:0;align-self:stretch;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.12) transparent}
 .vx-notch[data-size=medium] .vx-text,
 .vx-notch[data-size=medium] .vx-actions,
 .vx-notch[data-size=expanded] .vx-head,
@@ -58,11 +58,17 @@
 .vx-head{--vx-d:.04s}.vx-text{--vx-d:.1s}.vx-actions{--vx-d:.16s}.vx-extra{--vx-d:.2s}.vx-log{--vx-d:.1s}.vx-bar{--vx-d:.16s}.vx-media{--vx-d:.08s}
 @keyframes vx-in{from{opacity:0;transform:translateY(6px) scale(.97);filter:blur(3px)}to{opacity:1;transform:none;filter:blur(0)}}
 .vx-notch.vx-out .vx-head,.vx-notch.vx-out .vx-text,.vx-notch.vx-out .vx-actions,.vx-notch.vx-out .vx-extra,.vx-notch.vx-out .vx-log,.vx-notch.vx-out .vx-bar,.vx-notch.vx-out .vx-media,.vx-notch.vx-out .vx-spec{opacity:0!important;transform:scale(.97)!important;filter:blur(3px)!important;animation:none!important;transition:opacity .09s ease-out,transform .09s ease-out,filter .09s ease-out}
+/* Motion is opt-out at the app level: the notch animates by default even when
+   Windows reports reduced motion, because the user controls it in Settings. */
 @media (prefers-reduced-motion:reduce){
-  .vx-notch,.vx-slot{transition-duration:.01ms}
-  .vx-notch *,.vx-pill{animation:none!important}
-  .vx-btn,.vx-appr button,.vx-art{transition-duration:.01ms}
+  html:not([data-motion=on]) .vx-notch,html:not([data-motion=on]) .vx-slot{transition-duration:.01ms}
+  html:not([data-motion=on]) .vx-notch *,html:not([data-motion=on]) .vx-pill{animation:none!important}
+  html:not([data-motion=on]) .vx-btn,html:not([data-motion=on]) .vx-appr button,html:not([data-motion=on]) .vx-art{transition-duration:.01ms}
 }
+html[data-motion=off] .vx-notch,html[data-motion=off] .vx-slot{transition-duration:.01ms!important}
+html[data-motion=off] .vx-notch *,html[data-motion=off] .vx-pill{animation:none!important}
+html[data-motion=off] .vx-pill.out{display:none}
+html[data-motion=off] .vx-btn,html[data-motion=off] .vx-appr button,html[data-motion=off] .vx-art{transition-duration:.01ms!important}
 
 /* app additions */
 :root{--vx-accent:var(--ember)}
@@ -151,7 +157,7 @@
 .vx-notch[data-size=media]{width:470px;height:190px;border-radius:36px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"media";justify-content:stretch;align-items:stretch;padding:0}
 .vx-notch[data-size=media] .vx-slot{position:absolute;right:56px;top:11px;width:40px;height:40px;z-index:2}
 .vx-notch[data-cast=couple][data-size=media] .vx-slot{width:80px;height:40px}
-.vx-notch[data-size=media] .vx-media{display:grid;grid-area:media;position:relative;grid-template-columns:124px minmax(0,1fr);column-gap:16px;padding:16px;height:100%}
+.vx-notch[data-size=media] .vx-media{display:grid;grid-area:media;position:relative;grid-template-columns:124px minmax(0,1fr);column-gap:16px;padding:16px;height:100%;box-sizing:border-box}
 .vx-notch[data-size=media][data-art=false] .vx-media{grid-template-columns:minmax(0,1fr)}
 .vx-notch[data-size=media][data-art=false] .vx-art{display:none}
 .vx-art{align-self:center;width:124px;height:124px;border-radius:22px;background:#1f1b19 center/cover no-repeat;display:grid;place-items:center;color:#6f655d;transition:transform .55s var(--spring-bounce);transform-origin:50% 50%}

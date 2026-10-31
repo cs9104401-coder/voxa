@@ -136,8 +136,10 @@ preload.cjs  window.voiceAgent  ──▶ renderer/overlay.js (glue, snapshot �
 **Step 4 — settings page**
 - Open `renderer/settings.html`; add "Appearance / Notch" page section in `dashboard.js` (or new
   renderer asset) with: style, cast, palette, resting size, scale, position, offsetY, behavior,
-  companion, follow, fx/affection/equalizer/art/tint, media include/ignore, pill demo, state/size
-  previews. Reuse existing `overlay:settings-catalog`/`overlay:settings-save` and
+  motion (on/system/off), companion, follow, fx/affection/equalizer/art/tint, media include/ignore,
+  pill demo, state/size previews. `notchMotion` defaults to on and overrides the kit's blanket
+  `prefers-reduced-motion` kill; `system` restores it. Reuse existing
+  `overlay:settings-catalog`/`overlay:settings-save` and
   `settings:save`; no new IPC unless a field is missing.
 - Do not port studio toys: Surprise me, Copy link, confetti, fake activity feed, fake level slider,
   code block, quick tour. No new frameworks; plain DOM like the rest of `dashboard.js`.
@@ -149,6 +151,7 @@ preload.cjs  window.voiceAgent  ──▶ renderer/overlay.js (glue, snapshot �
   copy; chat history/streaming/cancel/preview; download pill + cancel; notification pill + feed;
   media show/hide/transport/seek; style island/notch; scale 80–120; left/center/right; offset;
   auto/stay-open; paused; panels and rail; hit rect at every size/scale/position; reduced motion;
+  motion on/system/off (on animates size and content, system follows Windows, off snaps);
   folded state animates nothing.
 - Packaging: only `renderer/` additions; confirm fonts appear in the built asar and the overlay
   loads them offline.

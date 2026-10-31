@@ -1710,6 +1710,7 @@ function settingsPage() {
       <div class="row"><div class="row-main"><b>Palette</b><small>Auto picks the palette that matches the companion.</small></div><div class="row-side"><select class="select" id="notchPalette" aria-label="Palette">${[['auto', 'Auto'], ['wine', 'Wine'], ['ember', 'Ember'], ['mint', 'Mint'], ['sky', 'Sky'], ['plum', 'Plum'], ['brick', 'Brick'], ['boy', 'Boy']].map(([value, label]) => `<option value="${value}" ${(settings.notchPalette || 'auto') === value ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
       <div class="row"><div class="row-main"><b>Companion follows cursor</b><small>Let the character's eyes follow the pointer across the screen.</small></div>${toggle('companionFollow', settings.companionFollow !== false, 'Companion follows cursor', 'companionFollow')}</div>
       <div class="row"><div class="row-main"><b>Rings and effects</b><small>Listening rings and the thinking orbit around the companion.</small></div>${toggle('notchFx', settings.notchFx !== false, 'Rings and effects', 'notchFx')}</div>
+      <div class="row"><div class="row-main"><b>Motion</b><small>Notch transitions and in-out animations. Match Windows follows the system animation setting.</small></div><div class="row-side"><select class="select" id="notchMotion" aria-label="Motion">${[['on', 'On'], ['system', 'Match Windows'], ['off', 'Off']].map(([value, label]) => `<option value="${value}" ${(settings.notchMotion || 'on') === value ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
       <div class="row"><div class="row-main"><b>Couple affection</b><small>Let the pair glance and react to each other while idle.</small></div>${toggle('companionAffection', settings.companionAffection !== false, 'Couple affection', 'companionAffection')}</div>
       <div class="row"><div class="row-main"><b>Mini equalizer</b><small>Show the animated bars in the compact now-playing pill.</small></div>${toggle('mediaEqualizer', settings.mediaEqualizer !== false, 'Mini equalizer', 'mediaEqualizer')}</div>
       <div class="row"><div class="row-main"><b>Album art</b><small>Show the session artwork in the media card and pill.</small></div>${toggle('mediaArt', settings.mediaArt !== false, 'Album art', 'mediaArt')}</div>
@@ -2053,6 +2054,7 @@ function collectPagePatch() {
     patch.notchBehavior = $('#notchBehavior')?.value ?? settings.notchBehavior;
     patch.notchCast = $('#notchCast')?.value ?? settings.notchCast;
     patch.notchPalette = $('#notchPalette')?.value ?? settings.notchPalette;
+    patch.notchMotion = $('#notchMotion')?.value ?? settings.notchMotion;
     patch.notchFx = document.querySelector('[data-setting="notchFx"]')?.checked ?? settings.notchFx;
     patch.companionAffection = document.querySelector('[data-setting="companionAffection"]')?.checked ?? settings.companionAffection;
     patch.mediaEqualizer = document.querySelector('[data-setting="mediaEqualizer"]')?.checked ?? settings.mediaEqualizer;

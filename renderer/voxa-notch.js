@@ -538,7 +538,7 @@
         trackEnd = performance.now() + ms; if (tracking) return; tracking = true;
         (function step() { layout(); if (performance.now() < trackEnd) requestAnimationFrame(step); else tracking = false; })();
       }
-      var sizeNow = 'compact', pendingSwap = 0, rmQ = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+      var sizeNow = 'compact', pendingSwap = 0, pendingSwapSize = '', motionOn = true;
       var SIZES = {
         bob:    { compact: [132, 64, 32], medium: [330, 70, 35], expanded: [470, 196, 36], chat: [470, 360, 36], media: [470, 190, 36] },
         couple: { compact: [178, 64, 32], medium: [390, 70, 35], expanded: [520, 196, 36], chat: [470, 360, 36], media: [500, 190, 36] }
@@ -579,19 +579,47 @@
       }
       function retarget(snap) {
         ST = targetFor();
-        if (snap || rmQ.matches) { SP = ST.slice(); SV = [0, 0, 0]; applySpring(false); layout(); onSettle(); return; }
+        if (snap || !motionOn) { SP = ST.slice(); SV = [0, 0, 0]; applySpring(false); layout(); onSettle(); return; }
         var far = Math.abs(ST[0] - SP[0]) > 0.05 || Math.abs(ST[1] - SP[1]) > 0.05 || Math.abs(ST[2] - SP[2]) > 0.05;
         if (!spRaf && (far || Math.abs(SV[0]) + Math.abs(SV[1]) > 0.5)) { spLast = performance.now(); spRaf = requestAnimationFrame(spLoop); }
       }
-      function commitSize() { root.setAttribute('data-size', sizeNow); root.classList.remove('vx-out'); }
+      function commitSize() {
+        clearTimeout(pendingSwap); pendingSwap = 0; pendingSwapSize = '';
+        var slot = root.querySelector('.vx-slot'), from = slot ? slot.getBoundingClientRect() : null;
+        root.setAttribute('data-size', sizeNow);
+        root.classList.remove('vx-out');
+        if (!motionOn || !slot || !from || !slot.animate) return;
+        var to = slot.getBoundingClientRect();
+        var dx = from.left - to.left, dy = from.top - to.top;
+        var rect = root.getBoundingClientRect();
+        var scaleX = root.offsetWidth ? rect.width / root.offsetWidth : 1;
+        var scaleY = root.offsetHeight ? rect.height / root.offsetHeight : 1;
+        dx = dx / (scaleX || 1); dy = dy / (scaleY || 1);
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+        slot.animate(
+          [{ transform: 'translate(' + dx.toFixed(2) + 'px,' + dy.toFixed(2) + 'px)' }, { transform: 'translate(0,0)' }],
+          { duration: 460, easing: 'cubic-bezier(.22,1,.36,1)' }
+        );
+      }
       function setSize(s) {
-        clearTimeout(pendingSwap);
-        var cur = root.getAttribute('data-size'); sizeNow = s;
+        var cur = root.getAttribute('data-size');
+        sizeNow = s;
         retarget();
-        if (cur === s) { root.classList.remove('vx-out'); return; }
-        if (cur === 'compact' || rmQ.matches) { commitSize(); return; }
+        if (cur === s) { clearTimeout(pendingSwap); pendingSwap = 0; pendingSwapSize = ''; root.classList.remove('vx-out'); return; }
+        if (pendingSwap && pendingSwapSize === s) return;
+        clearTimeout(pendingSwap); pendingSwap = 0;
+        if (!motionOn) { commitSize(); return; }
         root.classList.add('vx-out');
-        pendingSwap = setTimeout(commitSize, 90);
+        pendingSwapSize = s;
+        pendingSwap = setTimeout(commitSize, 150);
+      }
+      function restartIn() {
+        if (!motionOn) return;
+        var els = root.querySelectorAll('.vx-head,.vx-text,.vx-actions,.vx-extra');
+        Array.prototype.forEach.call(els, function (el) {
+          if (getComputedStyle(el).display === 'none') return;
+          el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+        });
       }
       function marquee(el) {
         var inn = el.firstChild; if (!inn) return;
@@ -625,6 +653,7 @@
         if (state !== 'media') hoverOpened = false;
         clearTimeout(leaveT); clearTimeout(hoverT);
         if (animPaused) setPaused(false);
+        var prevState = curState;
         clearTimeout(lingerT); lingerDue = false; hasBands = false; curState = state;
         root.setAttribute('data-state', state); root.setAttribute('data-spec', 'false');
         var spoken = state === 'speaking' || (state === 'answer' && !!o.spoken);
@@ -632,10 +661,12 @@
         statusEl.textContent = o.title || LABEL[state] || '';
         if (o.mode !== undefined) api.setMode(o.mode);
         setM(state === 'answer' ? (spoken ? 'speaking' : 'idle') : (MASCOT[state] || 'idle'));
-        setSize(o.size || DEFAULT_SIZE[state] || 'compact');
+        var wantSize = o.size || DEFAULT_SIZE[state] || 'compact';
+        setSize(wantSize);
         if (state === 'chat') setTimeout(function () { inputEl.focus(); }, 350);
         setText(o.text || '', { type: !!o.type, onDone: function () { if (o.onTyped) o.onTyped(); armLinger(o.lingerMs); } });
         if (state === 'media') renderMedia();
+        if (prevState !== state && root.getAttribute('data-size') === wantSize) restartIn();
       };
       api.applyState = function (s) { if (s && s.state) api.show(s.state, s); };
       api.setSize = setSize;
@@ -876,6 +907,16 @@
       api.setMediaOptions = api.media.options;
       api.getState = function () { return curState; };
       api.getSize = function () { return sizeNow; };
+      api.setMotion = function (on) {
+        motionOn = on !== 'off';
+        if (motionOn) return;
+        clearTimeout(pendingSwap);
+        ST = targetFor(); SP = ST.slice(); SV = [0, 0, 0];
+        if (spRaf) { cancelAnimationFrame(spRaf); spRaf = 0; }
+        applySpring(false);
+        if (root.getAttribute('data-size') !== sizeNow) commitSize(); else root.classList.remove('vx-out');
+        layout(); onSettle();
+      };
 
       function seekFrom(e) { var r = mEl.track.getBoundingClientRect(); return clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1) * (ms.duration || 0); }
       mEl.track.addEventListener('pointerdown', function (e) {
