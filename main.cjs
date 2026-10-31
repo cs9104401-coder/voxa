@@ -777,7 +777,14 @@ function saveSettingsPatch(patch) {
     else if (previousNotchBehavior === 'stay-open') scheduleOverlayHide(4500);
   }
   if (companionEnabledChanged) overlay?.setState({ companionEnabled: next.companionEnabled });
-  if (pausedNow) abortTurn('paused', { hide: !overlay?.state().panel });
+  if (pausedNow) {
+    abortTurn('paused', { hide: false });
+    if (overlay && !overlay.state().panel && !chatSession.open) showPausedNotch();
+  }
+  if (!next.paused && overlay?.state().status === 'paused') {
+    if (next.notchBehavior === 'stay-open') overlay.setState({ status: 'idle', message: '' });
+    else overlay.hide();
+  }
   if (ttsGpuChanged) {
     services.stopKokoro();
     logger.info('kokoro', `Compute preference changed to ${next.ttsGpu ? 'CUDA' : 'CPU'}; the voice server will restart on the next reply.`);
@@ -865,11 +872,22 @@ function togglePaused() {
     broadcast('settings:updated', publicSettings());
     return;
   }
-  if (settings.paused) abortTurn('paused', { hide: !overlay?.state().panel });
+  if (settings.paused) {
+    abortTurn('paused', { hide: false });
+    if (overlay && !overlay.state().panel && !chatSession.open) showPausedNotch();
+  }
   // Resuming from the tray while the notch is hidden must honor stay-open just
   // like the dashboard save path does.
-  if (!settings.paused && settings.notchBehavior === 'stay-open' && overlay && !overlay.state().visible && !currentTurn && !chatSession.open) {
-    showRestingNotch();
+  if (!settings.paused) {
+    // Leaving the paused pill for an hour-old media card would be worse than
+    // resting; go back to the neutral pill, or away, before any restore.
+    if (overlay?.state().status === 'paused') {
+      if (settings.notchBehavior === 'stay-open') overlay.setState({ status: 'idle', message: '' });
+      else overlay.hide();
+    }
+    if (settings.notchBehavior === 'stay-open' && overlay && !overlay.state().visible && !currentTurn && !chatSession.open) {
+      showRestingNotch();
+    }
   }
   refreshTray();
   broadcast('settings:updated', publicSettings());
@@ -3396,6 +3414,24 @@ function showRestingNotch() {
   });
 }
 
+// Paused is a real state, not a hidden one: without a visible pill the
+// shortcuts silently do nothing and the only way back is the tray menu.
+function showPausedNotch() {
+  if (!overlay) return;
+  clearOverlayHideTimer();
+  overlay.show({
+    status: 'paused',
+    mode: settings.mode,
+    message: 'Listening paused. Click the notch to resume.',
+    approval: null,
+    canCopy: false,
+    streaming: false,
+    speaking: false,
+    chatOpen: false,
+    chatPreview: false
+  });
+}
+
 // Phase H: a resting pill pop is shared behavior - anything the user could not
 // otherwise see (new feed events, a download starting) raises the idle pill as
 // a toast. Never steals the stage from a turn, chat, an approval, or the media
@@ -4294,7 +4330,8 @@ async function initialize() {
     overlay.setStyle(settings.overlayStyle);
     overlay.setAppearance(overlayAppearance());
     overlay.setState({ companionEnabled: settings.companionEnabled, speaking: false });
-    if (settings.notchBehavior === 'stay-open' && !settings.paused) showRestingNotch();
+    if (settings.paused) showPausedNotch();
+    else if (settings.notchBehavior === 'stay-open') showRestingNotch();
     attachConsoleLogging(overlay.getWindow(), 'overlay');
     recorderManager = createRecorderManager({ getWindow: () => recorderWindow, log: logger });
     hotkeys = createHotkeys({

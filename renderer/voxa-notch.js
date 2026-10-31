@@ -835,6 +835,7 @@
         }, 280);
       }
       function onBodyClick(e) {
+        if (curState === 'paused') { if (api.onAction) api.onAction('resume'); return; }
         if (!mediaActive() || e.target.closest('.vx-mtrack')) return;
         if (curState === 'idle' && sizeNow === 'compact' && !e.target.closest('.vx-slot')) { hoverOpened = false; api.show('media'); }
         else if (curState === 'media' && sizeNow === 'medium') { hoverOpened = false; api.show('media'); }

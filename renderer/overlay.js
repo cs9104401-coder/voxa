@@ -335,6 +335,11 @@ function viewFor(snap) {
     }
     case 'media':
       return { state: 'media', options: { title: 'Now playing', mode } };
+    case 'paused':
+      return {
+        state: 'paused',
+        options: { text: message || 'Listening paused. Click the notch to resume.', mode, size: 'compact' }
+      };
     case 'idle':
     default:
       return {
@@ -721,6 +726,10 @@ function applyChatHistory(payload) {
 /* --- Actions -------------------------------------------------------------- */
 notch.onAction = (action, value) => {
   try {
+    if (action === 'resume') {
+      api.overlay.pauseToggle();
+      return;
+    }
     if (action === 'stop') {
       if (chatView.open && snapshot.status === 'chat') {
         api.chat.cancel();
