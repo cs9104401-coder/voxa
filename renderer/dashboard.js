@@ -963,6 +963,24 @@ function modeCard(mode, title, copy, hotkey, enabled) {
   </article>`;
 }
 
+function notchPreviewStates() {
+  return [
+    ['idle', 'Idle', ''],
+    ['listening', 'Listening', 'Listening · release to ask'],
+    ['thinking', 'Thinking', 'Thinking…'],
+    ['executing', 'Working', 'Opening Notepad…'],
+    ['driving', 'Driving', 'Typing into Notepad…'],
+    ['verifying', 'Verifying', 'Checking the result…'],
+    ['answer', 'Answer', 'Here is a sample answer from Voxa.'],
+    ['chat', 'Chat', ''],
+    ['approval', 'Approval', 'Allow this sample action? Nothing will run.'],
+    ['error', 'Error', 'A sample microphone or service error.'],
+    ['done', 'Done', 'Done.'],
+    ['media', 'Media', 'Sample now-playing pill — real transport controls, sample metadata.'],
+    ['feed', 'Feed', 'Sample Voxa event alerts with dismiss controls.']
+  ];
+}
+
 function gallery() {
   if (!data.gallery) return '';
   const samples = [
@@ -1698,6 +1716,13 @@ function settingsPage() {
       <div class="row"><div class="row-main"><b>Tint the notch</b><small>Let the media card borrow its colour from the artwork.</small></div>${toggle('mediaTint', settings.mediaTint !== false, 'Tint the notch', 'mediaTint')}</div>
       <div class="row"><div class="row-main"><b>Only these media apps</b><small>Comma-separated app names. Leave blank to accept every player.</small></div><div class="row-side"><input class="input" id="mediaInclude" style="width:240px" aria-label="Only these media apps" placeholder="spotify, chrome" value="${esc(settings.mediaInclude || '')}"></div></div>
       <div class="row"><div class="row-main"><b>Ignore these media apps</b><small>Comma-separated app names that should never open the media card.</small></div><div class="row-side"><input class="input" id="mediaIgnore" style="width:240px" aria-label="Ignore these media apps" placeholder="vlc" value="${esc(settings.mediaIgnore || '')}"></div></div>
+      <div class="gallery-control" role="group" aria-label="Notch previews" style="margin-top:6px">
+        <b>Preview</b>
+        <div class="gallery-row"><span class="gallery-label">States</span>${notchPreviewStates().map(([status, label, detail]) => `<button class="button" data-preview-status="${status}" data-preview-detail="${esc(detail)}">${label}</button>`).join('')}</div>
+        <div class="gallery-row"><span class="gallery-label">Resting size</span>${[['compact', 'Compact'], ['medium', 'Medium'], ['expanded', 'Expanded']].map(([size, label]) => `<button class="button" data-preview-size="${size}">${label}</button>`).join('')}</div>
+        <div class="gallery-row"><span class="gallery-label">Pills</span><button class="button" data-preview-pill="download">Download pill</button><button class="button" data-preview-pill="toast">Alert toast</button><button class="button" data-preview-clear>Clear preview</button></div>
+        <p class="gallery-hint">Samples appear on the real notch with sample data. They clear on their own, or stay until you pick Clear preview while the notch is set to stay open. Pill demos are inert and never stop a real download or alert.</p>
+      </div>
       <div class="row-side" style="margin-top:12px"><button class="button primary" data-action="save-page">Save notch settings</button></div>
     </article>
     <article class="card"><h2 class="card-title">Updates</h2>
@@ -2391,6 +2416,33 @@ function wire() {
     button.onclick = async () => {
       try {
         await api.previewOverlay(button.dataset.previewStatus, button.dataset.previewDetail);
+      } catch (error) {
+        note(error.message);
+      }
+    };
+  });
+  $$('[data-preview-size]').forEach((button) => {
+    button.onclick = async () => {
+      try {
+        await api.previewOverlay('idle', '', { size: button.dataset.previewSize });
+      } catch (error) {
+        note(error.message);
+      }
+    };
+  });
+  $$('[data-preview-pill]').forEach((button) => {
+    button.onclick = async () => {
+      try {
+        await api.previewOverlay('idle', '', { pill: button.dataset.previewPill });
+      } catch (error) {
+        note(error.message);
+      }
+    };
+  });
+  $$('[data-preview-clear]').forEach((button) => {
+    button.onclick = async () => {
+      try {
+        await api.previewOverlay('idle', '', { rest: true });
       } catch (error) {
         note(error.message);
       }

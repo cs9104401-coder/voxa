@@ -3592,14 +3592,19 @@ function handleMediaUpdate(raw) {
   broadcastMediaState(next);
 }
 
-function previewOverlay(status, message) {
+function previewOverlay(status, message, options = {}) {
   if (currentTurn) throw new Error('Finish the current turn before previewing the overlay.');
   if (chatSession.open) throw new Error('Close chat before previewing the overlay.');
-  const allowed = ['idle', 'listening', 'thinking', 'executing', 'verifying', 'answer', 'approval', 'error', 'done', 'chat', 'feed', 'media'];
+  const allowed = ['idle', 'listening', 'thinking', 'executing', 'driving', 'verifying', 'answer', 'approval', 'error', 'done', 'chat', 'feed', 'media'];
   const next = allowed.includes(String(status).toLowerCase()) ? String(status).toLowerCase() : 'listening';
-  if (next === 'idle') {
+  const size = ['compact', 'medium', 'expanded'].includes(options?.size) ? options.size : null;
+  const pill = options?.pill === 'download' || options?.pill === 'toast' ? options.pill : null;
+  if (next === 'idle' && !size && !pill) {
     clearOverlayHideTimer();
-    overlay.hide();
+    // "Clear preview" hands the notch back to its resting look; the gallery's
+    // idle sample still means disappear.
+    if (options?.rest && settings.notchBehavior === 'stay-open') showRestingNotch();
+    else overlay.hide();
     return true;
   }
   const isChat = next === 'chat';
@@ -3617,6 +3622,13 @@ function previewOverlay(status, message) {
   const approval = next === 'approval'
     ? { id: 'preview', title: 'Allow this sample action?', detail: message || 'This is a preview; no action will run.', tool: 'preview' }
     : null;
+  // Pill samples ride the same renderer as real downloads and alerts but stay
+  // inert (no cancel) and never touch the real download or event state.
+  const previewPill = pill === 'download'
+    ? { text: 'Whisper model · 62%', progress: 0.62 }
+    : pill === 'toast'
+      ? { text: 'Alert · Sample toast', ms: 4000 }
+      : null;
   overlay.show({
     status: next,
     mode: settings.mode,
@@ -3629,9 +3641,11 @@ function previewOverlay(status, message) {
     chatOpen: isChat,
     chatPreview: isChat,
     chatStreaming: false,
-    speaking: next === 'answer' && Boolean(settings.spokenReplies)
+    speaking: next === 'answer' && Boolean(settings.spokenReplies),
+    previewSize: size,
+    previewPill
   });
-  scheduleOverlayHide((next === 'approval' ? 8000 : next === 'done' ? 3200 : 6000) * motionScale);
+  scheduleOverlayHide((previewPill ? 5000 : size ? 7000 : next === 'approval' ? 8000 : next === 'done' ? 3200 : 6000) * motionScale);
   // Mirror the feed preview's 6-second dwell: when the samples leave, put the
   // real event stack back (a sooner turn resets this too).
   if (isFeed) {
@@ -3938,7 +3952,7 @@ function registerIpc() {
     const before = typeof options?.before === 'string' ? options.before : '';
     return logger.readPage(limit, before);
   });
-  handle('overlay:preview', (status, message) => previewOverlay(status, message));
+  handle('overlay:preview', (status, message, options) => previewOverlay(status, message, options));
   handle('overlay:test', () => previewOverlay('listening', 'Overlay test from the dashboard.'));
   handle('overlay:gallery-options', (options = {}) => {
     overlay?.setPreviewOptions({ slowMotion: Boolean(options?.slowMotion) });

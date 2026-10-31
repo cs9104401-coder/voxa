@@ -271,6 +271,7 @@ function restingSizeForSnapshot() {
 
 function applyRestingSize() {
   if (!snapshot.visible || extras?.isPanelOpen()) return;
+  if (snapshot.previewSize) return;
   if (root.getAttribute('data-state') !== 'idle') return;
   notch.setSize(restingSizeForSnapshot());
 }
@@ -349,7 +350,9 @@ function viewFor(snap) {
         options: compactWhenCollapsed({
           text: snap.expand === 'pinned' ? 'Ready.' : '',
           mode,
-          size: snap.expand === 'pinned' ? 'expanded' : restingSize(snap)
+          size: snap.previewSize
+            ? snap.previewSize
+            : snap.expand === 'pinned' ? 'expanded' : restingSize(snap)
         })
       };
   }
@@ -516,6 +519,25 @@ function renderSurface() {
 /* --- Activity pill -------------------------------------------------------- */
 function updateActivityPill() {
   if (!snapshot.visible) return;
+  const preview = snapshot.previewPill;
+  if (preview) {
+    const percent = typeof preview.progress === 'number' ? clamp(preview.progress, 0, 1) : null;
+    const key = `preview|${preview.text}|${percent}`;
+    if (key !== lastPillKey) {
+      lastPillKey = key;
+      // The demo pill is inert on purpose: no cancel button, so a sample never
+      // looks like it can stop a real download.
+      notch.pill(String(preview.text || 'Voxa'), {
+        progress: percent === null ? undefined : percent,
+        ms: preview.ms
+      });
+    }
+    return;
+  }
+  if (lastPillKey.startsWith('preview|')) {
+    lastPillKey = '';
+    notch.pillClear();
+  }
   const download = snapshot.download;
   if (download) {
     const percent = download.percent == null ? null : Number(download.percent);

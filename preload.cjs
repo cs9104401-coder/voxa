@@ -172,7 +172,7 @@ contextBridge.exposeInMainWorld('voiceAgent', {
   clearAllData: () => invoke('data:clear-all'),
   refreshApps: () => invoke('apps:refresh'),
   readLogs: (options) => invoke('logs:read', options),
-  previewOverlay: (status, message) => invoke('overlay:preview', status, message),
+  previewOverlay: (status, message, options) => invoke('overlay:preview', status, message, options),
   testOverlay: () => invoke('overlay:test'),
   setOverlayOptions: (options) => invoke('overlay:gallery-options', options),
   testVoice: () => invoke('voice:test'),
