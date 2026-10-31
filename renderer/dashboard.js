@@ -1691,6 +1691,13 @@ function settingsPage() {
       <div class="row"><div class="row-main"><b>Companion</b><small>Which character sits in the notch.</small></div><div class="row-side"><select class="select" id="notchCast" aria-label="Companion">${[['bob', 'Bob'], ['girl', 'Girl'], ['boy', 'Boy'], ['couple', 'Couple']].map(([value, label]) => `<option value="${value}" ${(settings.notchCast || 'bob') === value ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
       <div class="row"><div class="row-main"><b>Palette</b><small>Auto picks the palette that matches the companion.</small></div><div class="row-side"><select class="select" id="notchPalette" aria-label="Palette">${[['auto', 'Auto'], ['wine', 'Wine'], ['ember', 'Ember'], ['mint', 'Mint'], ['sky', 'Sky'], ['plum', 'Plum'], ['brick', 'Brick'], ['boy', 'Boy']].map(([value, label]) => `<option value="${value}" ${(settings.notchPalette || 'auto') === value ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
       <div class="row"><div class="row-main"><b>Companion follows cursor</b><small>Let the character's eyes follow the pointer across the screen.</small></div>${toggle('companionFollow', settings.companionFollow !== false, 'Companion follows cursor', 'companionFollow')}</div>
+      <div class="row"><div class="row-main"><b>Rings and effects</b><small>Listening rings and the thinking orbit around the companion.</small></div>${toggle('notchFx', settings.notchFx !== false, 'Rings and effects', 'notchFx')}</div>
+      <div class="row"><div class="row-main"><b>Couple affection</b><small>Let the pair glance and react to each other while idle.</small></div>${toggle('companionAffection', settings.companionAffection !== false, 'Couple affection', 'companionAffection')}</div>
+      <div class="row"><div class="row-main"><b>Mini equalizer</b><small>Show the animated bars in the compact now-playing pill.</small></div>${toggle('mediaEqualizer', settings.mediaEqualizer !== false, 'Mini equalizer', 'mediaEqualizer')}</div>
+      <div class="row"><div class="row-main"><b>Album art</b><small>Show the session artwork in the media card and pill.</small></div>${toggle('mediaArt', settings.mediaArt !== false, 'Album art', 'mediaArt')}</div>
+      <div class="row"><div class="row-main"><b>Tint the notch</b><small>Let the media card borrow its colour from the artwork.</small></div>${toggle('mediaTint', settings.mediaTint !== false, 'Tint the notch', 'mediaTint')}</div>
+      <div class="row"><div class="row-main"><b>Only these media apps</b><small>Comma-separated app names. Leave blank to accept every player.</small></div><div class="row-side"><input class="input" id="mediaInclude" style="width:240px" aria-label="Only these media apps" placeholder="spotify, chrome" value="${esc(settings.mediaInclude || '')}"></div></div>
+      <div class="row"><div class="row-main"><b>Ignore these media apps</b><small>Comma-separated app names that should never open the media card.</small></div><div class="row-side"><input class="input" id="mediaIgnore" style="width:240px" aria-label="Ignore these media apps" placeholder="vlc" value="${esc(settings.mediaIgnore || '')}"></div></div>
       <div class="row-side" style="margin-top:12px"><button class="button primary" data-action="save-page">Save notch settings</button></div>
     </article>
     <article class="card"><h2 class="card-title">Updates</h2>
@@ -2021,6 +2028,13 @@ function collectPagePatch() {
     patch.notchBehavior = $('#notchBehavior')?.value ?? settings.notchBehavior;
     patch.notchCast = $('#notchCast')?.value ?? settings.notchCast;
     patch.notchPalette = $('#notchPalette')?.value ?? settings.notchPalette;
+    patch.notchFx = document.querySelector('[data-setting="notchFx"]')?.checked ?? settings.notchFx;
+    patch.companionAffection = document.querySelector('[data-setting="companionAffection"]')?.checked ?? settings.companionAffection;
+    patch.mediaEqualizer = document.querySelector('[data-setting="mediaEqualizer"]')?.checked ?? settings.mediaEqualizer;
+    patch.mediaArt = document.querySelector('[data-setting="mediaArt"]')?.checked ?? settings.mediaArt;
+    patch.mediaTint = document.querySelector('[data-setting="mediaTint"]')?.checked ?? settings.mediaTint;
+    patch.mediaInclude = $('#mediaInclude')?.value ?? settings.mediaInclude;
+    patch.mediaIgnore = $('#mediaIgnore')?.value ?? settings.mediaIgnore;
     patch.feedToastSeconds = Number($('#feedToastSeconds')?.value ?? settings.feedToastSeconds);
     patch.feedDwellSeconds = Number($('#feedDwellSeconds')?.value ?? settings.feedDwellSeconds);
     patch.mediaSnoozeMinutes = Number($('#mediaSnoozeMinutes')?.value ?? settings.mediaSnoozeMinutes);

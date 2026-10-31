@@ -271,7 +271,14 @@ function overlayAppearance(source = settings) {
     notchBehavior: source.notchBehavior,
     notchCast: source.notchCast,
     notchPalette: source.notchPalette,
-    companionFollow: source.companionFollow
+    companionFollow: source.companionFollow,
+    notchFx: source.notchFx,
+    companionAffection: source.companionAffection,
+    mediaEqualizer: source.mediaEqualizer,
+    mediaArt: source.mediaArt,
+    mediaTint: source.mediaTint,
+    mediaInclude: source.mediaInclude,
+    mediaIgnore: source.mediaIgnore
   };
 }
 
@@ -732,7 +739,8 @@ function saveSettingsPatch(patch) {
   const hotkeysChanged = next.dictationHotkey !== settings.dictationHotkey || next.agentHotkey !== settings.agentHotkey;
   const overlayStyleChanged = next.overlayStyle !== settings.overlayStyle;
   const companionEnabledChanged = next.companionEnabled !== settings.companionEnabled;
-  const appearanceChanged = ['notchSize', 'notchScale', 'notchPosition', 'notchOffsetY', 'notchBehavior', 'notchCast', 'notchPalette', 'companionFollow']
+  const appearanceChanged = ['notchSize', 'notchScale', 'notchPosition', 'notchOffsetY', 'notchBehavior', 'notchCast', 'notchPalette', 'companionFollow',
+    'notchFx', 'companionAffection', 'mediaEqualizer', 'mediaArt', 'mediaTint', 'mediaInclude', 'mediaIgnore']
     .some((key) => next[key] !== settings[key]);
   const ttsGpuChanged = Boolean(next.ttsGpu) !== Boolean(settings.ttsGpu);
   const pausedNow = next.paused === true && settings.paused !== true;

@@ -52,7 +52,14 @@ let snapshot = {
   notchBehavior: 'auto',
   notchCast: 'bob',
   notchPalette: 'auto',
-  companionFollow: true
+  companionFollow: true,
+  notchFx: true,
+  companionAffection: true,
+  mediaEqualizer: true,
+  mediaArt: true,
+  mediaTint: true,
+  mediaInclude: '',
+  mediaIgnore: ''
 };
 
 const chatView = {
@@ -69,6 +76,9 @@ let lastAppliedCompanion = null;
 let lastAppliedCast = '';
 let lastAppliedPalette = '';
 let lastAppliedFollow = null;
+let lastAppliedFx = null;
+let lastAppliedAffection = null;
+let lastAppliedMediaOptions = '';
 let lastHit = null;
 let extras = null;
 let hitFrame = 0;
@@ -221,7 +231,7 @@ const notch = kit.mount(root, {
   renderText: renderMarkdown
 });
 
-notch.media.options({ autoShow: false, hover: false, equalizer: true, art: true, tint: true });
+notch.media.options({ autoShow: false, hover: false });
 
 if (window.VoxaOverlayExtras) {
   extras = window.VoxaOverlayExtras.mount({
@@ -338,6 +348,19 @@ function viewFor(snap) {
   }
 }
 
+function mediaList(value) {
+  const seen = new Set();
+  return String(value || '')
+    .split(/[,\n]/)
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => {
+      if (!item || seen.has(item)) return false;
+      seen.add(item);
+      return true;
+    })
+    .slice(0, 50);
+}
+
 function resolvePalette(snap) {
   const palette = String(snap.notchPalette || 'auto');
   if (['wine', 'ember', 'mint', 'sky', 'plum', 'brick', 'boy'].includes(palette)) return palette;
@@ -366,6 +389,8 @@ function applySettings(snap) {
     lastAppliedCast = cast;
     lastAppliedPalette = '';
     lastAppliedFollow = null;
+    lastAppliedFx = null;
+    lastAppliedAffection = null;
     lastHit = null;
     scheduleHitRects();
   }
@@ -378,6 +403,28 @@ function applySettings(snap) {
   if (follow !== lastAppliedFollow) {
     lastAppliedFollow = follow;
     notch.mascot?.setFollow?.(follow);
+  }
+  const fx = snap.notchFx !== false;
+  if (fx !== lastAppliedFx) {
+    lastAppliedFx = fx;
+    notch.mascot?.setFx?.(fx);
+  }
+  const affection = snap.companionAffection !== false;
+  if (affection !== lastAppliedAffection) {
+    lastAppliedAffection = affection;
+    notch.mascot?.setAffection?.(affection);
+  }
+  const mediaOptions = {
+    equalizer: snap.mediaEqualizer !== false,
+    art: snap.mediaArt !== false,
+    tint: snap.mediaTint !== false,
+    include: mediaList(snap.mediaInclude),
+    ignore: mediaList(snap.mediaIgnore)
+  };
+  const mediaKey = [mediaOptions.equalizer, mediaOptions.art, mediaOptions.tint, mediaOptions.include.join(','), mediaOptions.ignore.join(',')].join('|');
+  if (mediaKey !== lastAppliedMediaOptions) {
+    lastAppliedMediaOptions = mediaKey;
+    notch.media.options(mediaOptions);
   }
 }
 

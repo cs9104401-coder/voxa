@@ -646,7 +646,9 @@
           { value: 'plum', label: 'Plum' },
           { value: 'brick', label: 'Brick' },
           { value: 'boy', label: 'Boy' }
-        ])
+        ]),
+        toggleRow('Rings and effects', 'Listening rings and the thinking orbit around the companion.', 'notchFx', { truthyDefault: true }),
+        toggleRow('Couple affection', 'Let the pair glance and react to each other while idle.', 'companionAffection', { truthyDefault: true })
       );
 
       const stage = section('Stage', 'Resting size only changes the idle pill; answers and approvals stay wide enough for their controls.');
@@ -670,6 +672,15 @@
         ])
       );
 
+      const media = section('Media card', 'Controls the now-playing card and the compact mini player.');
+      media.append(
+        toggleRow('Mini equalizer', 'Animated bars in the compact now-playing pill.', 'mediaEqualizer', { truthyDefault: true }),
+        toggleRow('Album art', 'Show the session artwork in the media card and pill.', 'mediaArt', { truthyDefault: true }),
+        toggleRow('Tint the notch', 'Borrow the media card colour from the artwork.', 'mediaTint', { truthyDefault: true }),
+        textRow('Only these apps', 'Comma-separated app names. Leave blank to accept every player.', 'mediaInclude', { placeholder: 'spotify, chrome', maxLength: 300 }),
+        textRow('Ignore these apps', 'Comma-separated app names that should never open the media card.', 'mediaIgnore', { placeholder: 'vlc', maxLength: 300 })
+      );
+
       const timers = section('Timers', 'The same dwells the dashboard uses for toasts, the alert feed, and media snooze.');
       timers.append(
         selectRow('Alert toast', 'How long an unread-event toast stays up.', 'feedToastSeconds', [2, 4, 6, 8, 12].map((n) => ({ value: n, label: `${n} s` }))),
@@ -677,7 +688,7 @@
         selectRow('Media snooze', 'How long a stop press keeps the now-playing pill away.', 'mediaSnoozeMinutes', [1, 3, 5, 10, 15].map((n) => ({ value: n, label: `${n} min` })))
       );
 
-      body.append(overlay, stage, timers);
+      body.append(overlay, stage, media, timers);
     }
 
     function voiceSelectOptions() {

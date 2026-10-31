@@ -355,6 +355,7 @@
         pal = pair.map(hex);
       },
       setFollow: function (b) { opts.follow = !!b; },
+      setFx: function (b) { opts.fx = !!b; },
       lookAt: function (x, y) { manual = (x == null) ? null : [clamp(x, -1, 1), clamp(y, -1, 1)]; },
       pause: function () { paused = true; cancelAnimationFrame(raf); raf = 0; },
       resume: function () { if (!paused) return; paused = false; last = performance.now(); raf = requestAnimationFrame(frame); },
@@ -427,6 +428,8 @@
       setLevel: function (v) { boy.setLevel(v); girl.setLevel(speaking ? 0 : v); },
       setPalette: function (p) { girl.setPalette(p); },
       setFollow: function (b) { boy.setFollow(b); girl.setFollow(b); },
+      setFx: function () {},
+      setAffection: function (b) { opts.affection = !!b; },
       lookAt: function (x, y) { boy.lookAt(x, y); girl.lookAt(x, y); },
       pause: function () { paused = true; clearTimeout(affT); clearSeq(); boy.pause(); girl.pause(); },
       resume: function () { if (!paused) return; paused = false; boy.resume(); girl.resume(); affection(); },
