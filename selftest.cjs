@@ -487,6 +487,10 @@ function checkTtsSegmenter() {
       ['empty', segmentSentences(''), (r) => r.length === 0],
       // Single word (no terminator)
       ['single word', segmentSentences('Hello'), (r) => r.length === 1 && r[0] === 'Hello'],
+      // A dot between two letters is part of the word, not a sentence end.
+      ['domain', segmentSentences('Open example.com for the chart.'), (r) => r.length === 1],
+      ['filename', segmentSentences('The file config.json was updated.'), (r) => r.length === 1],
+      ['initials', segmentSentences('Ready by 5 p.m. on Tuesday.'), (r) => r.length === 1],
     ];
     const failures = [];
     for (const [name, result, check] of cases) {
@@ -500,6 +504,54 @@ function checkTtsSegmenter() {
     );
   } catch (error) {
     record('TTS segmenter', false, error.stack || error.message);
+  }
+}
+
+function checkTtsSpeechPath() {
+  try {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { normaliseForSpeech, segmentSentences } = require('./lib/tts-text.cjs');
+    const failures = [];
+
+    // The window shows the original text; only what is spoken is normalised.
+    // speakStreaming has to normalise before segmenting, or Kokoro reads
+    // "**429**" and "## Summary" aloud.
+    const source = fs.readFileSync(path.join(__dirname, 'lib', 'services.cjs'), 'utf8');
+    if (!/const clean = normaliseForSpeech\(raw\);/.test(source)) {
+      failures.push('speakStreaming does not normalise the text before speaking it');
+    }
+    if (!/const raw = String\(text \|\| ''\)\.trim\(\);/.test(source)) {
+      failures.push('speakStreaming no longer keeps the raw text for the window');
+    }
+
+    const spoken = (text) => segmentSentences(normaliseForSpeech(String(text || '').trim()));
+
+    const markdown = spoken('## Summary\n- The API returned **429** on 3 of 40 calls');
+    if (markdown.some((s) => /[*#`]/.test(s))) {
+      failures.push(`markdown reached the voice: ${JSON.stringify(markdown).slice(0, 120)}`);
+    }
+    if (!markdown.some((s) => /four hundred twenty nine/.test(s))) {
+      failures.push(`numbers were not expanded: ${JSON.stringify(markdown).slice(0, 120)}`);
+    }
+
+    const money = spoken('Cost was $18.42 this month.');
+    if (!money.some((s) => /eighteen dollars forty two cents/.test(s))) {
+      failures.push(`currency was not spoken: ${JSON.stringify(money).slice(0, 120)}`);
+    }
+
+    const domain = spoken('Open example.com for the chart.');
+    if (domain.length !== 1) {
+      failures.push(`a domain split into ${domain.length} sentences: ${JSON.stringify(domain).slice(0, 120)}`);
+    }
+
+    record(
+      'TTS speech path',
+      failures.length === 0,
+      failures.length ? failures.join('; ') : 'Normalisation reaches the voice and domains stay whole.'
+    );
+  } catch (error) {
+    record('TTS speech path', false, error.stack || error.message);
   }
 }
 
@@ -759,6 +811,7 @@ function run() {
   checkLogRedaction();
   checkTtsNormaliser();
   checkTtsSegmenter();
+  checkTtsSpeechPath();
   checkIslandDownload();
   checkIslandDwell();
   checkMediaNormalization();

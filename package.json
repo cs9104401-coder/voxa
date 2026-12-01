@@ -9,6 +9,7 @@
     "start": "electron .",
     "ui-gallery": "electron . --ui-gallery",
     "selftest": "node selftest.cjs",
+    "test:services": "node scripts/service-tests.cjs",
     "test:asr": "node scripts/asr-test.cjs",
     "test:asr:integration": "node scripts/asr-test.cjs --integration --no-python",
     "setup:asr-runtime": "node scripts/setup-asr-runtime.cjs",
