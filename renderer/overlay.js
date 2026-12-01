@@ -398,7 +398,7 @@ function applySettings(snap) {
     notch.setCompanion(companion);
   }
   const motionPref = ['on', 'system', 'off'].includes(snap.notchMotion) ? snap.notchMotion : 'on';
-  const motion = motionPref === 'off' || (motionPref === 'system' && motionQuery.matches) ? 'off' : 'on';
+  const motion = motionPref === 'off' || (motionPref === 'system' && motionQuery?.matches) ? 'off' : 'on';
   if (motion !== lastAppliedMotion) {
     lastAppliedMotion = motion;
     document.documentElement.dataset.motion = motion;
