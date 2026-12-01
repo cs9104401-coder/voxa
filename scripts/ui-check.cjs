@@ -117,23 +117,38 @@ const want = (name) => !ONLY || String(name).toLowerCase() === String(ONLY).toLo
 // PNG helpers (decode only, no dependencies)
 // ---------------------------------------------------------------------------
 
+// Decode an 8-bit PNG and always return RGBA. Chromium's capturePage() emits
+// colour type 2 (RGB, 3 bytes per pixel), so assuming 4 bytes per pixel shears
+// the image — that was why the flattened review shots looked corrupted.
 function decodePNG(buffer) {
   if (buffer.length < 16 || buffer.readUInt32BE(0) !== 0x89504e47) throw new Error('not a png');
   let offset = 8;
   const chunks = [];
   let width = 0;
   let height = 0;
+  let bitDepth = 8;
+  let colorType = 6;
   while (offset < buffer.length) {
     const length = buffer.readUInt32BE(offset);
     const type = buffer.toString('ascii', offset + 4, offset + 8);
     const data = buffer.subarray(offset + 8, offset + 8 + length);
-    if (type === 'IHDR') { width = data.readUInt32BE(0); height = data.readUInt32BE(4); }
-    else if (type === 'IDAT') chunks.push(data);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      if (data[10] !== 0 || data[11] !== 0 || data[12] !== 0) {
+        throw new Error('unsupported png compression, filter method, or interlace');
+      }
+    } else if (type === 'IDAT') chunks.push(data);
     else if (type === 'IEND') break;
     offset += 12 + length;
   }
+  if (bitDepth !== 8) throw new Error(`unsupported png bit depth ${bitDepth}`);
+  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : colorType === 0 ? 1 : 0;
+  if (!channels) throw new Error(`unsupported png color type ${colorType}`);
   const raw = zlib.inflateSync(Buffer.concat(chunks));
-  const stride = width * 4;
+  const stride = width * channels;
   const out = Buffer.alloc(height * stride);
   let position = 0;
   const paeth = (a, b, c) => { const p = a + b - c; const pa = Math.abs(p - a); const pb = Math.abs(p - b); const pc = Math.abs(p - c); return pa <= pb && pa <= pc ? a : pb <= pc ? b : c; };
@@ -143,19 +158,42 @@ function decodePNG(buffer) {
     const previous = y > 0 ? out.subarray((y - 1) * stride, y * stride) : Buffer.alloc(stride);
     for (let x = 0; x < stride; x += 1) {
       const value = raw[position++];
-      const left = x >= 4 ? row[x - 4] : 0;
+      const left = x >= channels ? row[x - channels] : 0;
       const up = previous[x];
-      const upperLeft = x >= 4 ? previous[x - 4] : 0;
+      const upperLeft = x >= channels ? previous[x - channels] : 0;
       let decoded;
       if (filter === 0) decoded = value;
       else if (filter === 1) decoded = value + left;
       else if (filter === 2) decoded = value + up;
       else if (filter === 3) decoded = value + ((left + up) >> 1);
-      else decoded = value + paeth(left, up, upperLeft);
+      else if (filter === 4) decoded = value + paeth(left, up, upperLeft);
+      else throw new Error(`unknown png row filter ${filter}`);
       row[x] = decoded & 255;
     }
   }
-  return { width, height, data: out };
+  if (channels === 4) return { width, height, data: out };
+  const rgba = Buffer.alloc(width * height * 4);
+  for (let index = 0; index < width * height; index += 1) {
+    if (channels === 3) {
+      rgba[index * 4] = out[index * 3];
+      rgba[index * 4 + 1] = out[index * 3 + 1];
+      rgba[index * 4 + 2] = out[index * 3 + 2];
+      rgba[index * 4 + 3] = 255;
+    } else if (channels === 2) {
+      const grey = out[index * 2];
+      rgba[index * 4] = grey;
+      rgba[index * 4 + 1] = grey;
+      rgba[index * 4 + 2] = grey;
+      rgba[index * 4 + 3] = out[index * 2 + 1];
+    } else {
+      const grey = out[index];
+      rgba[index * 4] = grey;
+      rgba[index * 4 + 1] = grey;
+      rgba[index * 4 + 2] = grey;
+      rgba[index * 4 + 3] = 255;
+    }
+  }
+  return { width, height, data: rgba };
 }
 
 function encodeRGBPNG(width, height, rgb) {
@@ -163,7 +201,7 @@ function encodeRGBPNG(width, height, rgb) {
     const table = new Int32Array(256);
     for (let n = 0; n < 256; n += 1) {
       let c = n;
-      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 8;
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
       table[n] = c;
     }
     return table;
@@ -212,7 +250,7 @@ function flattenPNG(file, bg) {
 }
 
 // ---------------------------------------------------------------------------
-// Sample content (statuses mirror scripts/island-capture.cjs shapes)
+// Sample content (statuses mirror lib/island-download.cjs payloads)
 // ---------------------------------------------------------------------------
 
 const SAMPLE_ANSWER = [
@@ -280,17 +318,31 @@ const INSTALL_PROBE = `(function(){
       window.__uic.rejections += 1;
       window.__uic.errors.push('unhandledrejection: ' + String(e && e.reason && ((e.reason.stack) || e.reason.message) || e.reason).slice(0, 300));
     });
-    var m = { rafScheduled: 0, rafCompleted: 0, _inflight: 0, intervalLive: 0, listenersNet: 0 };
+    var m = { rafScheduled: 0, rafCompleted: 0, rafCancelled: 0, _inflight: 0, _rafIds: {}, intervalLive: 0, listenersNet: 0 };
     var origRAF = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : null;
     if (origRAF) window.requestAnimationFrame = function (cb) {
       m.rafScheduled += 1;
       m._inflight += 1;
-      return origRAF(function (t) {
+      var id = origRAF(function (t) {
+        if (m._rafIds[id]) delete m._rafIds[id];
         m._inflight = Math.max(0, m._inflight - 1);
         m.rafCompleted += 1;
         if (typeof cb === 'function') return cb(t);
         return undefined;
       });
+      m._rafIds[id] = true;
+      return id;
+    };
+    var origCAF = window.cancelAnimationFrame ? window.cancelAnimationFrame.bind(window) : null;
+    if (origCAF) window.cancelAnimationFrame = function (id) {
+      // A cancelled frame never completes; count it so "pending rAF" means
+      // "scheduled, not run, not cancelled" rather than leaking every cancel.
+      if (id != null && m._rafIds[id]) {
+        delete m._rafIds[id];
+        m.rafCancelled += 1;
+        m._inflight = Math.max(0, m._inflight - 1);
+      }
+      return origCAF(id);
     };
     var origSI = window.setInterval.bind(window);
     window.setInterval = function () { m.intervalLive += 1; return origSI.apply(null, arguments); };
@@ -312,6 +364,7 @@ const LEAKS_SNAPSHOT = `(function(){
     var m = window.__uicLeaks || {};
     return {
       rafScheduled: m.rafScheduled || 0, rafCompleted: m.rafCompleted || 0,
+      rafCancelled: m.rafCancelled || 0,
       rafInflight: m._inflight || 0, intervalLive: Math.max(0, m.intervalLive || 0),
       listenersNet: m.listenersNet || 0,
       errors: ((window.__uic && window.__uic.errors) || []).length,
@@ -339,6 +392,7 @@ const DOM_PROBE = `(function(){
     }
     var DECOR = /(^|[\\s_])(pill-glow|glow|band-drift|tint|pool|band-iris|blob-band|blob-tint|blob-pool|blob-spec|word-ghost|card-ghost|pill-surface|meter-canvas|label-ghost|shadow)/;
     var scope = document.querySelector('.page.active') || document.body;
+    var pillEl = document.getElementById('notch');
     var pimap = new Map();
     var els = [scope];
     var all = scope.querySelectorAll('*');
@@ -357,6 +411,28 @@ const DOM_PROBE = `(function(){
         || (role && /^(button|tab|option|checkbox|radio|switch|slider|menuitem|combobox)$/.test(role));
       var parentElement = node.parentElement;
       var ppi = parentElement && pimap.has(parentElement) ? pimap.get(parentElement) : -1;
+      var parentOverflowX = parentElement ? getComputedStyle(parentElement).overflowX : '';
+      var inScrollerX = false;
+      for (var anc = parentElement; anc && anc !== document.body; anc = anc.parentElement) {
+        var acs = getComputedStyle(anc);
+        if (acs.overflowX === 'auto' || acs.overflowX === 'scroll') { inScrollerX = true; break; }
+      }
+      // An element whose box extends past a scrolling/clipping ancestor is
+      // visually clipped by it. Such overflow must not be reported as an
+      // overlap with whatever sits outside the scrollport (for example the
+      // expanded answer's last paragraph under .vx-text).
+      var overflowsClip = false;
+      var pageScroller = document.querySelector('.page-scroll');
+      for (var clipAnc = parentElement; clipAnc && clipAnc !== document.body; clipAnc = clipAnc.parentElement) {
+        if (clipAnc === pageScroller) continue;
+        var ccs = getComputedStyle(clipAnc);
+        var clipX = ccs.overflowX === 'hidden' || ccs.overflowX === 'auto' || ccs.overflowX === 'scroll' || ccs.overflowX === 'clip';
+        var clipY = ccs.overflowY === 'hidden' || ccs.overflowY === 'auto' || ccs.overflowY === 'scroll' || ccs.overflowY === 'clip';
+        if (!clipX && !clipY) continue;
+        var car = clipAnc.getBoundingClientRect();
+        if (clipX && (r.left < car.left - 0.5 || r.right > car.right + 0.5)) { overflowsClip = true; break; }
+        if (clipY && (r.top < car.top - 0.5 || r.bottom > car.bottom + 0.5)) { overflowsClip = true; break; }
+      }
       var ownText = [];
       node.childNodes.forEach(function (n) {
         if (n.nodeType === 3) {
@@ -385,10 +461,14 @@ const DOM_PROBE = `(function(){
         bg: cs.backgroundColor,
         overflowX: cs.overflowX,
         overflowY: cs.overflowY,
+        parentOverflowX: parentOverflowX,
+        inScrollerX: inScrollerX,
+        overflowsClip: overflowsClip,
         textOverflow: cs.textOverflow,
         whiteSpace: cs.whiteSpace,
         lineClamp: cs.webkitLineClamp == null ? '0' : String(cs.webkitLineClamp),
         deco: DECOR.test(typeof node.className === 'string' ? node.className : ''),
+        inPill: pillEl ? pillEl.contains(node) : true,
         boxShadow: cs.boxShadow.slice(0, 120),
         fontSize: cs.fontSize,
         fontWeight: String(cs.fontWeight)
@@ -430,6 +510,9 @@ const DOM_PROBE = `(function(){
     for (i = 0; i < els.length && (rows.length < 200 || stacks.length < 200); i++) {
       var parent = els[i];
       if (!pimap.has(parent)) continue;
+      // SVG internals (g/path/rect) nest for drawing, not for typographic
+      // alignment; their bounding-box centres are not a layout defect.
+      if (parent.namespaceURI === 'http://www.w3.org/2000/svg') continue;
       var kids = Array.prototype.filter.call(parent.children, vis);
       if (kids.length < 2) continue;
       var kidRects = kids.map(function (k) { return k.getBoundingClientRect(); });
@@ -459,7 +542,6 @@ const DOM_PROBE = `(function(){
         });
       }
     }
-    var pillEl = document.getElementById('notch');
     var pillRect = pillEl ? pillEl.getBoundingClientRect() : null;
     var pillCS = pillEl ? getComputedStyle(pillEl) : null;
     var surface = document.querySelector('.pill-surface');
@@ -485,6 +567,12 @@ const DOM_PROBE = `(function(){
       dpr: window.devicePixelRatio,
       mode: pillEl ? 'island' : 'dashboard',
       label: pillarUpdate(),
+      pageState: (function () {
+        var p = document.querySelector('.page.active');
+        if (!p) return null;
+        var cs = getComputedStyle(p);
+        return { opacity: cs.opacity, animation: cs.animationName, playState: cs.animationPlayState, transform: cs.transform };
+      })(),
       scrollViewport: {
         scrollW: document.documentElement.scrollWidth,
         clientW: document.documentElement.clientWidth,
@@ -561,15 +649,22 @@ const PROBE_LONGWORD = `(function(){
 
 const FOCUS_SEQ = `(function(){
   try {
-    var scope = document.querySelector('.page.active') || document.body;
+    var scope = document.body;
     var sel = 'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
     var list = Array.prototype.slice.call(scope.querySelectorAll(sel), 0, 90);
     return list.filter(function (el) {
       var cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      if (parseFloat(cs.opacity) === 0) return false;
       if (el.getAttribute('aria-hidden') === 'true') return false;
+      if (el.closest('[hidden]')) return false;
+      // Elements inside a collapsed extras panel still compute as display:block;
+      // only a real box is a tab stop in the current state.
+      var r = el.getBoundingClientRect();
+      if (r.width < 0.5 || r.height < 0.5) return false;
       return true;
     }).map(function (el, i) {
+      el.setAttribute('data-uic-tab', String(i));
       var r = el.getBoundingClientRect();
       return { i: i, tag: el.tagName.toLowerCase(), id: el.id || '', cls: String(el.className || '').slice(0, 60), x: +r.x.toFixed(1), y: +r.y.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1) };
     });
@@ -584,6 +679,7 @@ const FOCUS_WINDOW = `(function(){
     var r = el.getBoundingClientRect();
     return {
       tag: el.tagName.toLowerCase(), id: el.id || '', cls: String(el.className || '').slice(0, 60),
+      tab: el.getAttribute('data-uic-tab'),
       focusVisible: el.matches(':focus-visible'),
       outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth, outlineColor: cs.outlineColor,
       boxShadow: cs.boxShadow.slice(0, 140),
@@ -643,18 +739,18 @@ const RULE_LABEL = {
 
 const FIX_HINTS = {
   layout: 'Constrain the element inside its container (padding/max-width/max-height/overflow), or move the absolutely-positioned layer under a clipping surface (e.g. .pill-surface has overflow:hidden).',
-  shadow: 'Trim the box-shadow offsets/blur (tokens.css --island-depth / --island-notch-depth) so the glow stays inside the transparent window padding, or increase the window padding budget in lib/overlay.cjs boundsFor().',
+  shadow: 'Trim the box-shadow offsets/blur (renderer/notch.css .vx-notch box-shadow) so the glow stays inside the transparent window padding, or increase the window padding budget in lib/overlay.cjs boundsFor().',
   align: 'Give the row one shared layout (flex with align-items:center and one padding rule per cell) or align the stack cells on a single left edge; drop per-cell margins/offsets so all left edges match within 1px.',
   overlap: 'Add gap/margin between the two elements or shrink the decorative layer; if layering is intended, mark the decoration pointer-events:none + aria-hidden and document it in the exclusion list.',
   overflow: 'Apply the clamp pattern (overflow:hidden; min-width:0; text-overflow:ellipsis; white-space:nowrap) or allow wrapping (overflow-wrap:anywhere) / shrink-to-fit on the listed selector.',
   holdword: 'Same as overflow, for the 64-char unbroken probe: add the clamp or overflow-wrap:anywhere on the listed container.',
   stray: 'Remove the sub-3px element or give it an intentional divider/track/progress class and a token; real hairlines belong to the token file, not ad-hoc CSS.',
   hit: 'Grow the interactive box to at least 32x32 CSS px (see .tab-button at 36px for the pattern): padding + clip-path visibility, or wrap the glyph in a padded button.',
-  contrast: 'Raise the text color contrast vs the actual backdrop: adjust the token (--island-text-dim etc.) or add a scrim/gradient behind the text zone.',
+  contrast: 'Raise the text color contrast vs the actual backdrop: adjust the text colour in renderer/notch.css or add a scrim/gradient behind the text zone.',
   assets: 'Repair the resource path / file (missing font or icon) or preload it; verify the family name in tokens.css matches the file.',
   errors: 'Fix the reported console error/warning/failed load (see evidence).',
   keyboard: 'Keep the :focus-visible outline token (--vx-outline) on every control, avoid display:none of focusable nodes during states, and do not leave disabled elements in tab order.',
-  tokens: 'Move the hard-coded value into renderer/tokens.css and reference it via var(...). The island band heights deliberately pinned by scripts/island-capture.cjs are documented exceptions (geometry, not colors).',
+  tokens: 'Move the hard-coded value into renderer/tokens.css and reference it via var(...). The notch band heights deliberately pinned by the .vx-notch[data-size=...] rules in renderer/notch.css are documented exceptions (geometry, not colors).',
   perf: 'Idle CPU must be near zero while the island is collapsed: audit rAF/setInterval loops running while visible-idle (renderer) and 30Hz cursor poll cadence (main).',
   leaks: 'Balance lifecycle: every setInterval/rAF/listener added during a state must be cleared when the state ends (check hide paths + feed/media teardown).'
 };
@@ -841,15 +937,25 @@ function runLayoutRules(area, scale, motion, probe, shot) {
     const r = node.rect;
     if (r.w <= 1 && r.h <= 1) continue;
     if (node.tag === 'html' || node.tag === 'body') continue;
-    // 1) window-level containment — catches window-edge clipped glow too
-    if (r.x < -0.7 || r.x + r.w > vp.w + 0.7 || r.y < -0.7 || r.y + r.h > vp.h + 0.7) {
+    // 1) window-level containment — catches window-edge clipped glow too.
+    // The dashboard page scrolls inside .page-scroll, so content below the
+    // viewport is reachable and expected; only horizontal overflow is a defect.
+    // The island window never scrolls, so both axes apply there.
+    const scrollsVertically = probe.mode === 'dashboard';
+    // Content inside a horizontal carousel/scroll region is reachable by
+    // scrolling that region; its off-screen x is not a window-edge defect.
+    const outX = !node.inScrollerX && !node.overflowsClip && (r.x < -0.7 || r.x + r.w > vp.w + 0.7);
+    const outY = !scrollsVertically && !node.overflowsClip && (r.y < -0.7 || r.y + r.h > vp.h + 0.7);
+    if (outX || outY) {
       failRow(area, scale, motion, 'layout',
         `${selOf(node)} extends past the window edge (window ${vp.w}x${vp.h}): x ${r.x}, right ${r.x + r.w}, y ${r.y}, bottom ${r.y + r.h}`,
         selOf(node), shotNameStr);
       continue;
     }
-    // 2) island: content containment inside the pill (decor layers excluded — they may sit in the transparent margin)
-    if (probe.pill && !node.deco) {
+    // 2) island: content containment inside the pill. Only real pill content
+    // counts — the extras layer (#vx-extras) is a separate full-window overlay,
+    // so its panels legitimately extend beyond the collapsed pill.
+    if (probe.pill && node.inPill && !node.deco && !node.overflowsClip) {
       const pill = probe.pill;
       const out = [];
       if (r.x < pill.x - 0.9) out.push(`left ${(pill.x - r.x).toFixed(1)}px`);
@@ -947,6 +1053,10 @@ function runOverlapRules(area, scale, motion, probe, shot) {
       const smaller = Math.min(ra.w * ra.h || 1, rb.w * rb.h || 1);
       const ratio = (ix * iy) / smaller;
       if (ratio < 0.3) continue;
+      if (a.overflowsClip || b.overflowsClip) {
+        ignoredPairs.push({ pair: `${sel(a)} × ${sel(b)}`, reason: 'clipped by a scrolling ancestor' });
+        continue;
+      }
       if (a.ariaHidden === 'true' || b.ariaHidden === 'true') {
         ignoredPairs.push({ pair: `${sel(a)} × ${sel(b)}`, reason: 'aria-hidden decoration' });
         continue;
@@ -998,6 +1108,10 @@ function runOverflowRules(area, scale, motion, probe, shot) {
       || (parseFloat(node.lineClamp || '0') > 0)
       || node.overflowX === 'auto' || node.overflowX === 'scroll'
       || node.overflowY === 'auto' || node.overflowY === 'scroll'
+      // A text node clipped by an explicitly clipping parent (for example
+      // .vx-text) is contained on purpose; its own box can still report a
+      // larger scrollWidth without anything escaping the layout.
+      || node.parentOverflowX === 'hidden' || node.parentOverflowX === 'clip'
       || node.deco;
     if (intended) {
       clampedCount += 1;
@@ -1067,16 +1181,22 @@ function runHitRules(area, scale, motion, probe, shot) {
 
 function runAssetRules(area, scale, motion, probe, shot) {
   const shotNameStr = shot ? shot.name : '';
+  // A declared face stays "unloaded" until some rendered text actually uses
+  // that family and weight, so an unused face is not a defect. Only a face
+  // that Chrome attempted and failed to load ("error") is a broken resource.
   const bad = [];
-  if (probe.fonts.status !== 'loaded') bad.push(`document.fonts.status = ${probe.fonts.status}`);
+  const unused = [];
   for (const face of probe.fonts.faces) {
-    if (face.status !== 'loaded') bad.push(`font "${face.family}" ${face.style} ${face.weight} → ${face.status}`);
+    if (face.status === 'error') bad.push(`font "${face.family}" ${face.style} ${face.weight} failed to load`);
+    else if (face.status === 'unloaded') unused.push(`${face.family} ${face.weight}`);
   }
+  if (probe.fonts.status === 'loading') bad.push('document.fonts.status stayed loading after document.fonts.ready');
   const broken = (probe.images || []).filter((i) => i.naturalWidth === 0 && i.src);
   for (const item of bad.slice(0, 6)) failRow(area, scale, motion, 'assets', item, '@font-face', shotNameStr);
   for (const img of broken.slice(0, 5)) failRow(area, scale, motion, 'assets', `image naturalWidth 0: ${img.src}`, 'img', shotNameStr);
   if (!bad.length && !broken.length) {
-    pass(area, scale, motion, 'assets', `${probe.fonts.faces.length} font face(s) + ${probe.images.length} image(s) all loaded`, shotNameStr);
+    const note = unused.length ? `; ${unused.length} declared face(s) unused in this state` : '';
+    pass(area, scale, motion, 'assets', `${probe.fonts.faces.length} font face(s) + ${probe.images.length} image(s) resolved${note}`, shotNameStr);
   }
 }
 
@@ -1133,12 +1253,36 @@ async function probeLongWord(area, scale, motion, wc, shot) {
 // ---------------------------------------------------------------------------
 
 async function keyboardLeg(area, scale, motion, wc, shot) {
+  // Reset focus and scroll so the Tab walk always starts at the top of the
+  // document. Without this, a previous page's keyboard pass can leave the
+  // container scrolled and scramble every element rect used for matching.
+  try {
+    await wc.executeJavaScript(`(function(){
+      try {
+        var a = document.activeElement;
+        if (a && a.blur) a.blur();
+        var s = document.querySelector('.page-scroll');
+        if (s) s.scrollTop = 0;
+        window.scrollTo(0, 0);
+        var b = document.body;
+        b.setAttribute('tabindex', '-1');
+        b.focus();
+        b.removeAttribute('tabindex');
+        return document.activeElement === b;
+      } catch (e) { return String(e && e.message || e); }
+    })()`, true);
+  } catch { /* best effort */ }
   const seq = await wc.executeJavaScript(FOCUS_SEQ, true);
   if (!Array.isArray(seq) || !seq.length) {
     infoRow(area, scale, motion, 'keyboard', 'no focusable elements in scope', shot.name);
     return;
   }
-  const maxTabs = Math.min(seq.length + 2, 60);
+  // The dashboard window runs hidden, so the document is never "focused" and
+  // :focus-visible can never match — every tab stop then looks ringless.
+  // CDP focus emulation makes the page behave as if the window were active.
+  const dbg = await ensureDebugger(wc);
+  try { await dbg.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }); } catch { /* older runtime */ }
+  const maxTabs = Math.min(seq.length + 10, 90);
   const hitMap = new Map();
   for (let k = 0; k < maxTabs; k += 1) {
     wc.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
@@ -1146,14 +1290,8 @@ async function keyboardLeg(area, scale, motion, wc, shot) {
     await sleep(28);
     const f = await wc.executeJavaScript(FOCUS_WINDOW, true);
     if (!f || f.error) continue;
-    let bestI = -1;
-    let bestDist = 6;
-    for (const el of seq) {
-      if (el.tag !== f.tag) continue;
-      const dist = Math.abs(el.x - f.rect.x) + Math.abs(el.y - f.rect.y) + Math.abs(el.w - f.rect.w);
-      if (dist < bestDist) { bestDist = dist; bestI = el.i; }
-    }
-    if (bestI >= 0 && !hitMap.has(bestI)) hitMap.set(bestI, f);
+    const tabIndex = f.tab == null ? -1 : Number(f.tab);
+    if (tabIndex >= 0 && !hitMap.has(tabIndex)) hitMap.set(tabIndex, f);
   }
   const ringMissing = [];
   for (const [i, f] of hitMap) {
@@ -1164,7 +1302,7 @@ async function keyboardLeg(area, scale, motion, wc, shot) {
   const missed = seq.filter((el) => !hitMap.has(el.i));
   if (ringMissing.length) {
     failRow(area, scale, motion, 'keyboard',
-      `${ringMissing.length}/${hitMap.size} tab stop(s) without a visible focus ring; e.g. ${ringMissing[0]}`,
+      `${ringMissing.length}/${hitMap.size} tab stop(s) without a visible focus ring; e.g. ${ringMissing.slice(0, 4).join(' | ')}`,
       'focus ring', shot.name);
   } else if (missed.length) {
     failRow(area, scale, motion, 'keyboard',
@@ -1185,7 +1323,7 @@ function tokenScan() {
   for (const match of tokens.matchAll(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8}|[0-9a-fA-F]{3})\b/g)) allowed.add(match[0].toLowerCase());
   for (const match of tokens.matchAll(/rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*[\d.]+\s*)?\)/gi)) allowed.add(match[0].toLowerCase());
   const scan = [];
-  for (const file of ['island.css', 'dashboard.css']) {
+  for (const file of ['dashboard.css']) {
     let css = '';
     try { css = fs.readFileSync(path.join(REPO, 'renderer', file), 'utf8'); } catch { continue; }
     const occurrences = [];
@@ -1265,14 +1403,32 @@ async function setScale(wc, scale, viewport) {
 // ---------------------------------------------------------------------------
 
 async function captureShot(prefix, wc, scale, motion) {
-  const image = await wc.capturePage();
-  const pngRaw = image.toPNG();
+  // a hidden BrowserWindow's capturePage() can return the last compositor
+  // frame (often a blank page), so ask Chromium for a fresh surface through
+  // CDP first and only fall back to capturePage when that is unavailable.
+  let pngRaw = null;
+  let size = null;
+  try {
+    const dbg = await ensureDebugger(wc);
+    const shot = await dbg.sendCommand('Page.captureScreenshot', {
+      format: 'png',
+      fromSurface: true,
+      captureBeyondViewport: false
+    });
+    pngRaw = Buffer.from(shot.data, 'base64');
+    size = { width: pngRaw.readUInt32BE(16), height: pngRaw.readUInt32BE(20) };
+  } catch { /* fall back below */ }
+  if (!pngRaw) {
+    const image = await wc.capturePage();
+    pngRaw = image.toPNG();
+    size = image.getSize();
+  }
   const name = shotName(prefix, scale, motion);
   const file = path.join(SHOTS, name);
   fs.writeFileSync(file, pngRaw);
   flattenPNG(file, [28, 29, 33]);
   doneScreenshots += 1;
-  return { file, name, size: image.getSize(), pngRaw };
+  return { file, name, size, pngRaw };
 }
 
 // ---------------------------------------------------------------------------
@@ -1304,6 +1460,9 @@ async function waitForRenderer(wc) {
 }
 
 async function probeOrThrow(wc) {
+  // Fonts load lazily on first use; let any in-flight face settle so the asset
+  // rule sees the final status instead of a transient "loading".
+  try { await wc.executeJavaScript('document.fonts.ready.then(() => true)', true); } catch { /* no fonts */ }
   const probe = await wc.executeJavaScript(DOM_PROBE, true);
   if (!probe || probe.probeError) {
     throw new Error(`DOM probe crashed (possible mid-edit): ${(probe && probe.probeError) || JSON.stringify(probe).slice(0, 200)}`);
@@ -1389,8 +1548,36 @@ async function runOnePage(page, scale, motion) {
     } catch (e) { return 'ERR ' + e.message; }
   })()`, true);
   if (clicked !== 'ok') throw new Error(`nav "${page}": ${clicked}`);
+  // Keyboard walks scroll the container; always capture a page from its top.
+  try {
+    await wc.executeJavaScript(`(function(){ var s = document.querySelector('.page-scroll'); if (s) { s.scrollTop = 0; s.scrollLeft = 0; } window.scrollTo(0, 0); return true; })()`, true);
+  } catch { /* best effort */ }
   await sleep(QUICK ? 640 : 1050);
+  // A hidden window can leave the dashboard's entry animation frozen at its
+  // opacity:0 first keyframe, producing an empty screenshot while the DOM is
+  // fully laid out. Wait is already longer than the animation; if it is still
+  // not at its final frame, pin it there so pixels and DOM describe one state.
+  try {
+    await wc.executeJavaScript(`(function(){
+      var p = document.querySelector('.page.active');
+      if (!p) return 'none';
+      var cs = getComputedStyle(p);
+      var o = parseFloat(cs.opacity);
+      if (!(o > 0.99)) {
+        p.style.animation = 'none';
+        p.style.opacity = '1';
+        p.style.transform = 'none';
+        void p.offsetHeight;
+      }
+      return String(o);
+    })()`, true);
+  } catch { /* best effort */ }
   const probe = await probeOrThrow(wc);
+  if (process.env.UIC_DUMP) {
+    try {
+      fs.writeFileSync(path.join(OUT, `probe-dashboard-${page}-${scale}-${motion}.json`), JSON.stringify(probe, null, 1));
+    } catch { /* diagnostic only */ }
+  }
   const before = snapCounts(dashCollector);
   const shot = await captureShot(`dashboard-${page}`, wc, scale, motion);
   runAllGeometryRules(area, scale, motion, probe, shot);
@@ -1464,7 +1651,7 @@ async function runLeaksLeg() {
   const final = last.snap;
   const intervalDrift = final.intervalLive - baseline.intervalLive;
   const listenerDrift = final.listenersNet - baseline.listenersNet;
-  const pendingRaf = final.rafScheduled - final.rafCompleted;
+  const pendingRaf = Math.max(0, (final.rafScheduled || 0) - (final.rafCompleted || 0) - (final.rafCancelled || 0));
   const schedPerInterval = [];
   for (let i = 1; i < checkpoints.length; i += 1) schedPerInterval.push(checkpoints[i].snap.rafScheduled - checkpoints[i - 1].snap.rafScheduled);
   const growth = schedPerInterval.length >= 2 ? schedPerInterval[schedPerInterval.length - 1] / Math.max(1, schedPerInterval[0]) : 1;
@@ -1564,7 +1751,7 @@ function registerIpcStubs() {
   onHandle('provider:models', () => []);
   onHandle('microphone:list', () => []);
   onHandle('updater:get-status', () => ({ status: 'idle', version: '1.2.0', canUpdate: false }));
-  for (const channel of ['settings:save', 'provider:save-key', 'provider:test', 'provider:detect', 'ollama:pull', 'ollama:open-download', 'whisper:load', 'whisper:cancel', 'microphone:test', 'microphone:monitor', 'assistant:toggle', 'assistant:stop', 'assistant:set-mode', 'history:clear', 'apps:refresh', 'overlay:preview', 'overlay:test', 'overlay:gallery-options', 'voice:test', 'tts:download', 'tts:cancel-download', 'tts:speak', 'window:action', 'updater:check', 'updater:download', 'updater:install']) {
+  for (const channel of ['settings:save', 'provider:save-key', 'provider:test', 'provider:detect', 'ollama:pull', 'ollama:open-download', 'whisper:load', 'whisper:cancel', 'microphone:test', 'microphone:monitor', 'assistant:toggle', 'assistant:stop', 'assistant:set-mode', 'history:clear', 'apps:refresh', 'overlay:preview', 'overlay:test', 'overlay:gallery-options', 'overlay:settings-catalog', 'voice:test', 'tts:download', 'tts:cancel-download', 'tts:speak', 'window:action', 'updater:check', 'updater:download', 'updater:install']) {
     onHandle(channel, () => ({}));
   }
   for (const channel of ['approval:respond', 'overlay:resize', 'overlay:stop', 'overlay:copy', 'overlay:interactive', 'overlay:hidden', 'overlay:expand', 'overlay:dismiss-pause', 'overlay:dismiss-resume', 'overlay:notification-dismiss', 'overlay:media-control', 'overlay:feed-toggle', 'overlay:open-settings', 'overlay:cancel-download', 'overlay:retry', 'chat:send', 'chat:cancel', 'chat:open', 'chat:close', 'chat:request-history', 'recorder:audio', 'recorder:error', 'recorder:audio-level', 'recorder:speech-level', 'recorder:test-progress', 'recorder:response', 'recorder:ready']) {
@@ -1652,7 +1839,7 @@ function buildFixList() {
     out.push(`- affects: ${[...new Set(item.hits)].slice(0, 10).join(', ')}${item.hits.length > 10 ? ` (+${item.hits.length - 10} more combos)` : ''}`);
     out.push(`- measured: ${item.evidence}`);
     out.push(`- suggested fix: ${item.fix}`);
-    out.push(`- file hint: ${item.rule === 'tokens' ? 'renderer/tokens.css + renderer/island.css | renderer/dashboard.css' : 'renderer/island.css | renderer/overlay.js | renderer/dashboard.css — evidence above pins the exact selector'}`);
+    out.push(`- file hint: ${item.rule === 'tokens' ? 'renderer/tokens.css | renderer/dashboard.css' : 'renderer/notch.css | renderer/overlay.js | renderer/dashboard.css — evidence above pins the exact selector'}`);
     out.push('');
   });
   fs.writeFileSync(path.join(OUT, 'FIX-LIST.md'), out.join('\n') + '\n');

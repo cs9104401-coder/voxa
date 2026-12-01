@@ -90,7 +90,6 @@ let settingsDirty = false;
 let toastTimer = null;
 let monitorActive = false;
 let micTestRunning = false;
-let lastFocused = null;
 let gallerySlowMotion = false;
 let galleryLoop = false;
 let gallerySequenceToken = 0;
@@ -948,7 +947,8 @@ function keycap(key) {
 }
 
 function heading(title, subtitle, avatar = false) {
-  return `<header class="page-heading"><div class="greeting">${avatar ? `<span class="avatar">${esc((settings.displayName || data.userName || 'V')[0].toUpperCase())}</span>` : ''}<div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div></div></header>`;
+  const initial = esc((settings.displayName || data.userName || 'V')[0].toUpperCase());
+  return `<header class="page-heading"><div class="greeting${title ? '' : ' no-title'}">${avatar ? `<span class="avatar">${initial}</span>` : ''}<div>${title ? `<h1>${esc(title)}</h1>` : ''}<p>${esc(subtitle)}</p></div></div></header>`;
 }
 
 function modeCard(mode, title, copy, hotkey, enabled) {
@@ -1064,7 +1064,7 @@ function dashboard() {
     ['Memory', 'Say “remember that…” to save a short note for later.'],
     ['Privacy', 'Transcripts and history stay in your local Voxa data folder.']
   ];
-  return `${gallery()}${heading(`${greeting}, ${name}`, 'Your voice workspace is ready when you are.', true)}
+  return `${gallery()}${heading('', 'Your voice workspace is ready when you are.', true)}
   <section class="hero-card">
     <div class="hero-copy">
       <div class="hero-chips">

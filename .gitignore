@@ -31,3 +31,5 @@ renderer/assets/mascot*.png
 
 # agent session artifacts
 .opencode/
+.scratch/
+.fast/

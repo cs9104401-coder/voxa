@@ -940,7 +940,9 @@
 
       api.destroy = function () {
         document.removeEventListener('keydown', onKey); cancelAnimationFrame(spRaf); cancelAnimationFrame(progRaf);
-        [pendingSwap, peekT, hoverT, leaveT, pillOutT].forEach(clearTimeout); mascot.destroy(); pillEl.remove();
+        [pendingSwap, peekT, hoverT, leaveT, pillOutT, lingerT, pillT, copyT].forEach(clearTimeout);
+        clearInterval(typeT); typeT = null;
+        mascot.destroy(); pillEl.remove();
       };
       retarget(true); syncMediaAttrs();
       track(300);

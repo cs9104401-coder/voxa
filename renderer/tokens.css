@@ -70,6 +70,34 @@
   --vx-warn: #f0c286;
   --vx-outline: rgba(255, 244, 236, .88);  /* focus-visible rings              */
 
+  /* ---- Translucent tints -----------------------------------------------------
+     Chroma triplets for rgba(var(...), alpha) washes. dashboard.css had ~60
+     raw white/black/tint literals; all of them now reference one of these. */
+  --vx-paper-rgb: 255, 255, 255;      /* white frost / hover washes             */
+  --vx-warm-rgb: 255, 244, 236;       /* warm paper on accent surfaces          */
+  --vx-shadow-rgb: 10, 7, 9;          /* smoked shadow base                     */
+  --vx-good-rgb: 143, 214, 172;       /* == --vx-good                           */
+  --vx-bad-rgb: 255, 143, 149;        /* == --vx-bad                            */
+  --vx-bad-deep-rgb: 255, 106, 117;   /* destructive hover wash                 */
+  --vx-warn-rgb: 240, 194, 134;       /* == --vx-warn                           */
+  --vx-info-rgb: 143, 179, 255;       /* == --vx-info                           */
+  --vx-lime-rgb: 230, 224, 74;        /* == --vx-lime                           */
+  --vx-glow-warm-rgb: 255, 214, 178;  /* warm highlight inside the hero orb     */
+
+  /* ---- Supporting surfaces + tinted text ------------------------------------ */
+  --vx-paper: #fff;                   /* primary button, toggle knob on         */
+  --vx-paper-warm: #fff4ec;           /* icon/label on accent                   */
+  --vx-paper-warm-hi: #fff6e9;        /* primary button hover                   */
+  --vx-knob: #f6f2ee;                 /* toggle knob off                        */
+  --vx-panel-c: #3a2b2d;              /* third stop of the panel gradient       */
+  --vx-accent-deepest: #a4461d;       /* avatar gradient tail                   */
+  --vx-good-ink: #c4ecd7;             /* badge text on dark                     */
+  --vx-bad-ink: #ffd0d3;              /* badge text on dark                     */
+  --vx-bad-action: #ffb1b7;           /* danger button label                    */
+  --vx-info: #8fb3ff;                 /* info badge dot                         */
+  --vx-info-ink: #d8e4ff;             /* badge text on dark                     */
+  --vx-text-soft: #d8d3cf;            /* secondary chart labels                 */
+
   /* ---- Spacing scale -------------------------------------------------------- */
   --vx-sp-1: 4px;
   --vx-sp-2: 8px;
@@ -121,67 +149,4 @@
   --vx-frame-pad: 12px;        /* stage inset between window edge and panel   */
   --vx-topbar-h: 56px;
   --vx-drag-h: 44px;
-}
-
-/* ============================================================================
-   Voxa island tokens (Stage 2 notch restyle).
-   Scoped under .notch-body so ONLY the overlay window consumes them: the
-   .dashboard-body block above and the shared :root tokens in style.css stay
-   untouched. Accent values mirror the dashboard palette (--vx-accent family)
-   and the brief: pure black pill, no hairlines, orange accents for active
-   states only. Consumed by renderer/island.css, which loads this file first.
-   ============================================================================ */
-
-.notch-body {
-  /* ---- Surface + depth -------------------------------------------------------
-     Pure black pill (island-notch ref): no hairline rings, no border lines.
-     Depth comes from the drop shadow only. */
-  --island-surface: #000;
-  --island-notch-bg: #000;
-  --island-raised: #16140f;      /* dark grey cards / buttons */
-  --island-raised-hover: #211e17;
-  --island-hairline: transparent; /* borders render transparent everywhere */
-  --island-text: #f5f2ee;
-  --island-text-dim: #d7d3cd;    /* >= 4.5:1 on black */
-  --island-muted: #a5a09a;
-  --island-depth: 0 30px 70px rgba(0, 0, 0, .62), 0 12px 30px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .45);
-  --island-notch-depth: 0 14px 34px rgba(0, 0, 0, .55), 0 5px 16px rgba(0, 0, 0, .32);
-
-  /* ---- Accents (island mirror of --vx-accent family; active states only) ----- */
-  --accent: #f26a2e;             /* == --vx-accent */
-  --accent2: #ff8a55;            /* == --vx-accent-bright */
-  --accent-soft: #ffcf9e;        /* == --vx-accent-text (AA-safe orange text) */
-  --accent-deep: #c9551f;
-  --on-accent: #1c0f07;
-  --accent-line: rgba(242, 106, 46, .3);
-  --accent-glow: rgba(242, 106, 46, .34);
-  --accent-glow-soft: rgba(242, 106, 46, .12);
-  --accent-tint: rgba(242, 106, 46, .15);
-
-  /* ---- Geometry ---------------------------------------------------------------
-     36px round tabs, 2-col body grid, 88px album art (brief numbers).
-     Band heights are written as literal px rules in island.css — the
-     island-capture harness regex-parses those rules and cross-checks them
-     against ISLAND_SIZES in overlay.js, so they must NOT move in here. */
-  --island-radius-expanded: 34px;
-  --island-radius-medium: 24px;
-  --island-tab: 36px;
-  --island-grid-gap: 10px;
-  --island-card-h: 124px;
-  --island-art: 88px;
-  --island-art-radius: 14px;
-
-  /* ---- Motion (brief: island-style cubic ease ~300ms) -------------------------- */
-  --island-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --island-dur: 300ms;
-  --island-dur-fast: 160ms;
-
-  /* ---- Time-of-day card gradients (island-weather ref; one per local phase) ---- */
-  --time-grad-day: linear-gradient(140deg, #2f5da8 0%, #4d7ec6 48%, #8fb4e2 100%);
-  --time-grad-evening: linear-gradient(140deg, #3b2f68 0%, #6a4a8c 42%, #c96b45 100%);
-  --time-grad-night: linear-gradient(140deg, #0b0d12 0%, #151b27 55%, #1d2536 100%);
-  --time-bezel: inset 0 0 0 1px rgba(255, 255, 255, .18);  /* soft light bezel (weather ref) */
-  --time-dot-day: #ffd27d;       /* sun */
-  --time-dot-evening: #ff9d5e;
-  --time-dot-night: #dfe6ff;     /* moon */
 }

@@ -19,11 +19,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 
 const REPO = path.join(__dirname, '..');
-const OUT = path.join(process.env.TEMP || 'C:/Users/Shoyo/AppData/Local/Temp/opencode', 'island-capture');
+const OUT = path.join(os.tmpdir(), 'island-capture');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let overlay = null;
 
-// Harness-only media emulation (same approach as island-capture): flip
+// Harness-only media emulation: flip
 // prefers-reduced-motion to "no-preference" so the animated orb runs on a11y
 // machines. Phase C forces the class instead, so it also needs emulation off
 // afterwards — Phase A/C idle states end with the OS truth restored.
@@ -110,7 +110,7 @@ async function samplePhase({ app, contents, seconds, drive }) {
 async function main() {
   const { app, ipcMain } = require('electron');
   const { createOverlay } = require(path.join(REPO, 'lib', 'overlay.cjs'));
-  // Same stub as island-capture so labels resolve; no other main-process code
+  // Same stub the app installs so labels resolve; no other main-process code
   // runs in the probe.
   ipcMain.removeAllListeners('brand:name');
   ipcMain.on('brand:name', (event) => { event.returnValue = 'Voxa'; });
@@ -137,7 +137,7 @@ async function main() {
 
   // Phase B: the designed animated orb — force-off auto-lite (this box has OS
   // reduce on, so the bootstrap would otherwise static it) and emulate
-  // no-preference so the island.css media block unstatics too.
+  // no-preference so the island media block unstatics too.
   await setLite(contents, false);
   await emulateMotion(contents, true);
   overlay.show({ status: 'listening', message: 'Glow probe — speak naturally.', companionEnabled: true });

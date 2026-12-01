@@ -4,3 +4,8 @@ faster-whisper==1.2.1
 huggingface_hub==2.2.0
 python-multipart==0.0.32
 numpy==2.2.6
+# PyAV 19 dropped the `metadata_errors` keyword that faster-whisper 1.2.1 passes
+# to av.open() in faster_whisper/audio.py. With av>=19 every transcription fails
+# with "open() got an unexpected keyword argument 'metadata_errors'". 18.1.0 is
+# the newest release that still accepts it.
+av==18.1.0

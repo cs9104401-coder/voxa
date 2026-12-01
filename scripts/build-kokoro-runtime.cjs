@@ -14,8 +14,9 @@ const pythonDir = path.join(runtimeDir, 'python');
 const sitePackages = path.join(pythonDir, 'site-packages');
 const zipPath = path.join(runtimeDir, 'python.zip');
 const PATCH_VERSIONS = {
-  // Verified against python.org published MD5/Size
+  // SHA-256 of the python.org embeddable zip for each supported patch release.
   '3.11.9': '009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b',
+  '3.12.10': '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3',
 };
 const pythonExe = path.join(root, 'whisper-server', '.venv', 'Scripts', 'python.exe');
 if (!fs.existsSync(pythonExe)) {
@@ -78,7 +79,8 @@ async function build() {
   // The embeddable runtime keeps its packages in site-packages (not
   // Lib/site-packages). Add that directory to the isolated search path so
   // `python.exe kokoro_server.py` can import onnxruntime, numpy, etc.
-  const pthFile = path.join(pythonDir, 'python311._pth');
+  const [pyMajor, pyMinor] = PYTHON_VERSION.split('.');
+  const pthFile = path.join(pythonDir, `python${pyMajor}${pyMinor}._pth`);
   if (!fs.existsSync(pthFile)) throw new Error(`Could not find ${pthFile}.`);
   const pthLines = fs.readFileSync(pthFile, 'utf8').split(/\r?\n/).filter((line) => line.trim() !== '');
   if (!pthLines.includes('site-packages')) {
@@ -90,6 +92,9 @@ async function build() {
   // Copy needed packages from venv
   fs.mkdirSync(sitePackages, { recursive: true });
   const venvSite = path.join(serverDir, '.venv', 'Lib', 'site-packages');
+  const cffiBackend = fs.readdirSync(venvSite)
+    .find((name) => /^_cffi_backend\.cp\d+-win_amd64\.pyd$/.test(name));
+  if (!cffiBackend) throw new Error('No _cffi_backend native module found in the venv.');
 
   console.log('[build:kokoro-runtime] Copying packages from venv...');
   // Keep this list in sync with kokoro_server.py's import graph. The embedded
@@ -105,7 +110,7 @@ async function build() {
     'anyio', 'h11', 'click', 'colorama', 'idna',
     // Phonemizer chain
     'phonemizer', 'espeakng_loader', 'joblib', 'attrs', 'attr', 'dlinfo',
-    'cffi', '_cffi_backend.cp311-win_amd64.pyd', 'cloudpickle',
+    'cffi', cffiBackend, 'cloudpickle',
     // Typing helpers required by FastAPI/Pydantic
     'annotated_types', 'annotated_doc', 'typing_inspection', 'typing_extensions.py',
     // FastAPI 0.159 imports opentelemetry unconditionally

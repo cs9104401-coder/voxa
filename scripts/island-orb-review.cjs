@@ -6,7 +6,8 @@
 // to the renderer sources.
 const path = require('node:path');
 const fs = require('node:fs');
-const OUT = path.join(process.env.TEMP || 'C:/Users/Shoyo/AppData/Local/Temp/opencode', 'island-capture');
+const os = require('node:os');
+const OUT = path.join(os.tmpdir(), 'island-capture');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let overlay = null;
 

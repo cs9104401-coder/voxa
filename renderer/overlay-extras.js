@@ -1050,14 +1050,15 @@
       if (!event.target.closest('button, input, select, textarea, label')) event.stopPropagation();
     });
 
-    document.addEventListener('keydown', (event) => {
+    const onEscape = (event) => {
       if (event.key !== 'Escape' || !openPanelKind) return;
       event.preventDefault();
       event.stopPropagation();
       void closePanel();
-    }, true);
+    };
+    document.addEventListener('keydown', onEscape, true);
 
-    api.on('settings:updated', (next) => {
+    const offSettingsUpdated = api.on('settings:updated', (next) => {
       if (!next || typeof next !== 'object') return;
       const previousMode = settings?.permissionMode;
       settings = { ...(settings || {}), ...next };
@@ -1123,9 +1124,14 @@
     }
 
     function destroy() {
+      document.removeEventListener('keydown', onEscape, true);
+      offSettingsUpdated();
       clearTimeout(railHideTimer);
       clearTimeout(toastTimer);
       resizeObserver?.disconnect();
+      document.documentElement.style.removeProperty('--vxe-notch-scale');
+      delete document.body.dataset.notchPosition;
+      openPanelKind = null;
       layer.remove();
     }
 
