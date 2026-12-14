@@ -17,5 +17,5 @@ The transparent 720×640 Electron window that hosts the notch, its hit shape and
 _Avoid_: Notch window (the notch is content, the window is the host)
 
 **Island**:
-Retired name for the notch, from before the notch migration. Survives only in legacy filenames such as `lib/island-download.cjs`.
+Retired name for the notch, from before the notch migration. It survives only as the legacy value of `overlayStyle` (`island` vs `notch`), never as a filename or a symbol.
 _Avoid_: Island for anything new

@@ -250,7 +250,7 @@ function flattenPNG(file, bg) {
 }
 
 // ---------------------------------------------------------------------------
-// Sample content (statuses mirror lib/island-download.cjs payloads)
+// Sample content (statuses mirror lib/notch-download.cjs payloads)
 // ---------------------------------------------------------------------------
 
 const SAMPLE_ANSWER = [

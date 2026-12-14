@@ -28,11 +28,11 @@ const cuaMcp = require('./lib/cua-mcp.cjs');
 const mediaSmtc = require('./lib/media-smtc.cjs');
 const ttsText = require('./lib/tts-text.cjs');
 const {
-  whisperIslandDownload,
-  whisperStartingIslandDownload,
-  kokoroIslandDownload,
-  ollamaIslandDownload
-} = require('./lib/island-download.cjs');
+  whisperNotchDownload,
+  whisperStartingNotchDownload,
+  kokoroNotchDownload,
+  ollamaNotchDownload
+} = require('./lib/notch-download.cjs');
 const {
   APP_NAME, ASR_ENGINES, LIMITS, MESSAGES, NOTCH_OPTIONS, NOTCH_OFFSET_RANGE, NOTCH_SCALE_RANGE,
   STT_CLOUD_PROVIDERS, TOOL_DEFINITIONS, TOOL_NAMES, WHISPER_MODELS, WHISPER_PRESETS, defaults
@@ -1009,7 +1009,7 @@ function publishKokoroHealth(status) {
   // Phase H: the voice-pack download is a real long activity with a percent —
   // mirror it on the island; every other status (ready/cancelled/consent) is a
   // no-op null sync that clears any stale pill state.
-  syncIslandDownload(kokoroIslandDownload(status));
+  syncNotchDownload(kokoroNotchDownload(status));
 }
 
 // One model-readiness shape for getState, tts:health, and startup. The old
@@ -1049,7 +1049,7 @@ function publishWhisperHealth(health) {
   sendToDashboard('health:updated', structuredClone(lastHealth));
   // Phase H: while a model downloads or loads, the pill mirrors the real
   // progress; on ordinary health states this is a no-op null sync.
-  syncIslandDownload(whisperIslandDownload(summary));
+  syncNotchDownload(whisperNotchDownload(summary));
 }
 
 function selectedAsrEngine() {
@@ -1332,9 +1332,9 @@ function startWhisperWatch(expectStart = false) {
       // the pill still shows the real long activity; a start that expired
       // clears it so nothing pretends progress never ended.
       if (starting && !startExpired) {
-        syncIslandDownload(whisperStartingIslandDownload(settings.whisperModel));
+        syncNotchDownload(whisperStartingNotchDownload(settings.whisperModel));
       } else if (startExpired) {
-        syncIslandDownload(null);
+        syncNotchDownload(null);
       }
       if (!active || health.status === 'error' || startExpired) stopWhisperWatch(token);
     } finally {
@@ -3699,18 +3699,18 @@ function popRestingPill() {
 }
 
 /* Phase H: the download live activity. Producers (whisper health, kokoro
-   download, ollama pull) call syncIslandDownload with either null or a
-   { phase, label, percent } summary from lib/island-download.cjs. Only real
+   download, ollama pull) call syncNotchDownload with either null or a
+   { phase, label, percent } summary from lib/notch-download.cjs. Only real
    changes reach the pill; the first activation pops the resting pill once so
    the user learns the download began. Completion is announced by the existing
    feed event (which already pops with the unread count). */
-let islandDownloadLast = null;
-function syncIslandDownload(next) {
-  const previous = islandDownloadLast;
+let notchDownloadLast = null;
+function syncNotchDownload(next) {
+  const previous = notchDownloadLast;
   if (!next && !previous) return;
   if (previous && next && previous.phase === next.phase
     && previous.label === next.label && previous.percent === next.percent) return;
-  islandDownloadLast = next ? { ...next } : null;
+  notchDownloadLast = next ? { ...next } : null;
   overlay?.setDownload(next);
   if (next && !previous) popRestingPill();
 }
@@ -4060,7 +4060,7 @@ function registerIpc() {
         sendToDashboard('ollama:pull-progress', progress);
         // Phase H: the pull is a real long activity — mirror the stream's
         // percent on the island.
-        syncIslandDownload(ollamaIslandDownload(progress, model));
+        syncNotchDownload(ollamaNotchDownload(progress, model));
       }, logger);
       await healthChecks().catch((error) => logger.warn('health', cleanError(error)));
       // Phase E feed: finished model pulls are recorded as download cards.
@@ -4072,7 +4072,7 @@ function registerIpc() {
     } finally {
       // Phase H: a pull that ends (success, error, or cancelled) always clears
       // the pill state.
-      syncIslandDownload(null);
+      syncNotchDownload(null);
       ollamaPullRunning = false;
     }
   });

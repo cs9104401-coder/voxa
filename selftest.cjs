@@ -704,41 +704,41 @@ function checkAsrSettings() {
   }
 }
 
-function checkIslandDownload() {
+function checkNotchDownload() {
   try {
     const {
-      whisperIslandDownload,
-      whisperStartingIslandDownload,
-      kokoroIslandDownload,
-      ollamaIslandDownload
-    } = require('./lib/island-download.cjs');
+      whisperNotchDownload,
+      whisperStartingNotchDownload,
+      kokoroNotchDownload,
+      ollamaNotchDownload
+    } = require('./lib/notch-download.cjs');
     // Real payload shapes, as produced by each service.
-    const whisperDownloading = whisperIslandDownload({
+    const whisperDownloading = whisperNotchDownload({
       ok: false, switching: true, status: 'downloading',
       targetModel: 'medium',
       progress: { model: 'medium', status: 'downloading', downloadedBytes: 615_089_400, totalBytes: 1_464_072_658, percent: 42, speedBps: 2_517_819, stalled: false, error: '' }
     });
-    const whisperLoading = whisperIslandDownload({
+    const whisperLoading = whisperNotchDownload({
       switching: true, status: 'loading', targetModel: 'small', progress: null
     });
-    const whisperIdle = whisperIslandDownload({
+    const whisperIdle = whisperNotchDownload({
       ok: true, switching: false, status: 'ready', model: 'small', progress: null
     });
-    const whisperMismatch = whisperIslandDownload({
+    const whisperMismatch = whisperNotchDownload({
       ok: false, switching: false, status: 'mismatch', activeModel: 'tiny', selectedModel: 'medium'
     });
-    const starting = whisperStartingIslandDownload('medium');
-    const startingUnknown = whisperStartingIslandDownload('');
-    const kokoroDownloading = kokoroIslandDownload({
+    const starting = whisperStartingNotchDownload('medium');
+    const startingUnknown = whisperStartingNotchDownload('');
+    const kokoroDownloading = kokoroNotchDownload({
       status: 'downloading', modelReady: false, hasConsent: true, variant: 'quantized',
       progress: { percent: 7, totalBytes: 86_840_000, downloadedBytes: 6_078_800 }
     });
-    const kokoroReady = kokoroIslandDownload({ status: 'downloaded', modelReady: true, hasConsent: true, variant: 'quantized' });
-    const ollamaPull = ollamaIslandDownload({ status: 'pulling', completed: 9_900_000, total: 10_000_000, percent: 99 }, 'qwen3:8b');
-    const ollamaNoPercent = ollamaIslandDownload({ status: 'pulling sha256:abcd', completed: 0, total: 0, percent: null }, 'qwen3:8b');
-    const ollamaSuccess = ollamaIslandDownload({ status: 'success', completed: 10, total: 10, percent: 100 }, 'qwen3:8b');
-    const overOneHundred = kokoroIslandDownload({ status: 'downloading', variant: 'quantized', progress: { percent: 182 } });
-    const longLabel = kokoroIslandDownload({ status: 'downloading', variant: 'pack'.repeat(60), progress: { percent: 1 } });
+    const kokoroReady = kokoroNotchDownload({ status: 'downloaded', modelReady: true, hasConsent: true, variant: 'quantized' });
+    const ollamaPull = ollamaNotchDownload({ status: 'pulling', completed: 9_900_000, total: 10_000_000, percent: 99 }, 'qwen3:8b');
+    const ollamaNoPercent = ollamaNotchDownload({ status: 'pulling sha256:abcd', completed: 0, total: 0, percent: null }, 'qwen3:8b');
+    const ollamaSuccess = ollamaNotchDownload({ status: 'success', completed: 10, total: 10, percent: 100 }, 'qwen3:8b');
+    const overOneHundred = kokoroNotchDownload({ status: 'downloading', variant: 'quantized', progress: { percent: 182 } });
+    const longLabel = kokoroNotchDownload({ status: 'downloading', variant: 'pack'.repeat(60), progress: { percent: 1 } });
     // Pill layer: lib/overlay.cjs normalizes again on every state change; the
     // same null-percent rule and clamp must hold there (Number(null) trap).
     const pill = require('./lib/overlay.cjs').createOverlay({ log: null });
@@ -765,12 +765,12 @@ function checkIslandDownload() {
     ];
     const failures = cases.filter(([name, ok]) => !ok).map(([name]) => name);
     record(
-      'Island download mapping',
+      'Notch download mapping',
       failures.length === 0,
       failures.length ? `failed: ${failures.join('; ')}` : `${cases.length} real-payload mapping cases passed.`
     );
   } catch (error) {
-    record('Island download mapping', false, error.stack || error.message);
+    record('Notch download mapping', false, error.stack || error.message);
   }
 }
 
@@ -828,7 +828,7 @@ function run() {
   checkTtsNormaliser();
   checkTtsSegmenter();
   checkTtsSpeechPath();
-  checkIslandDownload();
+  checkNotchDownload();
   checkIslandDwell();
   checkMediaNormalization();
   checkTtsSettings();
