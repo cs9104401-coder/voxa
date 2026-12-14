@@ -5,6 +5,9 @@
   "description": "Local desktop voice workspace with dictation and approved agent actions.",
   "author": "Voxa",
   "main": "main.cjs",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "electron .",
     "ui-gallery": "electron . --ui-gallery",
@@ -26,7 +29,7 @@
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
-    "electron": "^45.0.0",
+    "electron": "45.0.0",
     "electron-builder": "^26.15.3"
   },
   "build": {
