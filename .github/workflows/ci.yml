@@ -1,0 +1,39 @@
+name: ci
+
+# The gates that exist for Voxa, in one place: the static checks (scripts/verify.cjs),
+# the Node service error-path tests and the ASR checks. Windows-only on purpose — the
+# service tests exercise PowerShell-backed media commands and the ASR checks look for a
+# `python` on PATH, so a Linux runner would pass or fail for the wrong reason.
+#
+# The install is a developer install, postinstall included: `require('electron')` needs
+# its `path.txt`, and the uiohook rebuild against the pinned Electron is the thing this
+# job is here to catch when the pin moves.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run verify
+      - run: npm run test:services
+      - run: npm run test:asr
