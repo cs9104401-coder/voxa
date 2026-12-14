@@ -4,13 +4,13 @@ Tracked survivors from the `fix-transparency` branch backlog, which stays in `.s
 
 ## Live
 
-- **06 — Manual transparency pass on Windows** (`ready-for-human`). Every check on this branch is static; `npm run verify` cannot see a DWM frame, a compositor fallback or a black box on a secondary monitor. The owner runs the GUI; the agent must not launch it.
-- **`feat/omnivoice-local-tts`** — one unpushed-to-main commit, `54edbb4 feat: add OmniVoice local TTS engine`. Parked, not rejected. Decide after `main` settles.
-- **`lib/island-download.cjs`** — the last wired module still carrying the retired name from `GLOSSARY.md`. Rename when that file is next touched.
+- **06 - Manual transparency pass on Windows** (`ready-for-human`). Every check on this branch is static; `npm run verify` cannot see a DWM frame, a compositor fallback or a black box on a secondary monitor. The owner runs the GUI; the agent must not launch it.
+- **`lib/island-download.cjs`** - the last wired module still carrying the retired name from `GLOSSARY.md`. Rename when that file is next touched.
 
 ## Closed
 
-- **01** dead `--island-*` tokens — gone from `renderer/tokens.css`.
+- **OmniVoice local TTS** - merged to `main` at `6b20f0a`. The runtime is opt-in (`npm run setup:omnivoice`), so the branch decision is settled; what is left is the manual pass: install the runtime, select OmniVoice, speak one reply.
+- **01** dead `--island-*` tokens - gone from `renderer/tokens.css`.
 - **02** stale `island-capture.cjs` references — script deleted, `scripts/ui-check.cjs` clean.
 - **03** whisper build error log — `build-whisper-err.txt` now ignored.
 - **04** migration and audit docs reconciled with the shipped notch.
