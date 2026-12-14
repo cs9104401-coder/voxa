@@ -64,7 +64,7 @@ async function waitForRenderer(contents) {
 async function samplePhase({ app, contents, seconds, drive }) {
   const rows = [];
   const prev = new Map();
-  let deadline = Date.now() + seconds * 1000;
+  const deadline = Date.now() + seconds * 1000;
   let window = null;
   while (Date.now() < deadline) {
     await sleep(500);

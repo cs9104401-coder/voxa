@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const permissions = require('./lib/permissions.cjs');
+const { LIMITS } = require('./lib/constants.cjs');
 
 const root = __dirname;
 const reportPath = path.join(root, 'selftest-report.txt');
@@ -303,8 +304,8 @@ function checkIpcPairs() {
       : 'Recorder permission handlers, partition, or backgroundThrottling:false are missing.'
   );
 
-  const trustworthy = /function trustedSender/.test(main)
-    && /assertTrusted/.test(main)
+  const trustworthy = /function assertTrusted\(event/.test(main)
+    && /function senderRole\(event\)/.test(main)
     && /startsWith\('file:\/\/'\)/.test(main);
   record(
     'IPC sender validation',
@@ -385,7 +386,7 @@ function formatReport(title) {
 }
 
 function runRuntime() {
-  let child = null;
+  let child;
   try {
     fs.rmSync(runtimePath, { force: true });
     const electronPath = require('electron');
@@ -764,7 +765,7 @@ function checkIslandDwell() {
     const store = require('./lib/store.cjs');
     const base = constants.defaults('TestUser');
     const current = { dictationHotkey: 'Ctrl+Q', agentHotkey: 'Alt+Q' };
-    let failures = [];
+    const failures = [];
     for (const [key, options] of Object.entries(constants.ISLAND_DWELL_OPTIONS)) {
       if (!options.includes(base[key])) failures.push(`${key} default ${base[key]} is not a whitelisted option`);
       const viaPatch = store.sanitizeSettingsPatch({ [key]: options[options.length - 1] }, current, () => true);

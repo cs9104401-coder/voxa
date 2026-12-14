@@ -87,16 +87,8 @@
     }
   }
 
-  function optionList(values, labels) {
-    return values.map((value) => ({
-      value,
-      label: Array.isArray(labels) ? labels[value] : (labels && labels[value]) || String(value)
-    }));
-  }
-
   function mount(ctx) {
     const api = ctx.api;
-    const notch = ctx.notch;
     const root = ctx.root;
     const getSnapshot = typeof ctx.getSnapshot === 'function' ? ctx.getSnapshot : () => ({});
     const onRectsChanged = typeof ctx.onRectsChanged === 'function' ? ctx.onRectsChanged : () => {};
@@ -110,7 +102,6 @@
     let railVisible = false;
     let railHideTimer = 0;
     let settingsView = null;
-    let panelView = null;
     let saveChain = Promise.resolve();
     let saveDepth = 0;
     let toastTimer = 0;

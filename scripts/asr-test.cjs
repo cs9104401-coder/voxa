@@ -481,7 +481,6 @@ async function waitForReady(service, timeoutMs) {
 
 async function testIntegration(options) {
   const python = findPython();
-  const explicit = String(process.env.VOXA_ASR_PYTHON || '').trim();
   const cacheDir = path.resolve(
     process.env.ASR_MODEL_CACHE
       || path.join(process.env.APPDATA || os.homedir(), 'my-voice-app', 'asr-models')

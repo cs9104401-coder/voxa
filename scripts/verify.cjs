@@ -82,7 +82,7 @@ for (const f of mainFiles) {
 for (const f of js.filter((x) => /overlay/.test(rel(x)))) {
   let t = read(f);
   if (rel(f) === 'lib/overlay.cjs') {
-    t = t.replace(/function setKeyboardFocus\(active\) \{[\s\S]*?\n  \}/, '');
+    t = t.replace(/function setKeyboardFocus\(active\) \{[\s\S]*?\n {2}\}/, '');
   } else if (rel(f) === 'renderer/overlay.js') {
     t = t.replace(/chatInput\.focus\(/g, '');
   }

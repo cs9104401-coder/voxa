@@ -34,7 +34,7 @@ const {
   ollamaIslandDownload
 } = require('./lib/island-download.cjs');
 const {
-  APP_NAME, APPROVABLE_TOOLS, ASR_ENGINES, LIMITS, MESSAGES, NOTCH_OPTIONS, NOTCH_OFFSET_RANGE, NOTCH_SCALE_RANGE,
+  APP_NAME, ASR_ENGINES, LIMITS, MESSAGES, NOTCH_OPTIONS, NOTCH_OFFSET_RANGE, NOTCH_SCALE_RANGE,
   STT_CLOUD_PROVIDERS, TOOL_DEFINITIONS, TOOL_NAMES, WHISPER_MODELS, WHISPER_PRESETS, defaults
 } = require('./lib/constants.cjs');
 
@@ -117,7 +117,7 @@ let dashboardWindow = null;
 let recorderWindow = null;
 let recorderReady = null;
 let recorderQueue = Promise.resolve();
-let pendingRecorderRequests = new Map();
+const pendingRecorderRequests = new Map();
 let nextRecorderRequestId = 1;
 let overlay = null;
 let recorderManager = null;
@@ -3699,10 +3699,6 @@ function senderRole(event) {
   if (!role) return null;
   const url = event.senderFrame?.url || event.sender.getURL();
   return typeof url === 'string' && url.startsWith('file://') ? role : null;
-}
-
-function trustedSender(event) {
-  return Boolean(senderRole(event));
 }
 
 function assertTrusted(event, expectedRole = '') {

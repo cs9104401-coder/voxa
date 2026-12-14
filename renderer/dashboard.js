@@ -816,10 +816,6 @@ function updateAsrControls() {
   }
 }
 
-function localOllamaModel() {
-  return settings.providers?.local?.model || 'qwen3:8b';
-}
-
 function ollamaSetupState(service = {}) {
   const model = localOllamaModel();
   if (service.ok) {
@@ -1038,7 +1034,7 @@ async function playGallerySequence() {
         await api.previewOverlay(status, message);
         await galleryDelay(ms * (gallerySlowMotion ? 4 : 1));
       }
-    } while (galleryLoop && token === gallerySequenceToken);
+    } while (galleryLoop && token === gallerySequenceToken); // eslint-disable-line no-unmodified-loop-condition -- both flags are cleared by the stop control between awaits
   } catch (error) {
     note(error.message || 'The gallery sequence stopped.');
   } finally {

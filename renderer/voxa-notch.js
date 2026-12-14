@@ -119,7 +119,7 @@
       mouth: { cx: 0, cy: 22, rx: 4.6, ry: 2.4, op: 1, fill: '#c8505e', happy: 3.6 },
       eye: mkEye({ ink: '#2a1a14', iris: '#8d8f78', sclera: true, lw: 1.6 }),
       html: function (c) {
-        var uid = c.uid, INK = c.INK, SKIN = c.SKIN, hairAttr = c.hairAttr, eye = c.eye, cheek = c.cheek;
+        var INK = c.INK, SKIN = c.SKIN, hairAttr = c.hairAttr, eye = c.eye, cheek = c.cheek;
         return '<g class="head">' +
           '<g class="hback"><path d="M-42,8C-48,-26 -36,-44 -16,-50L-22,-58L-6,-52L0,-62L8,-52L24,-58L22,-48C40,-42 48,-24 43,8L39,-6L35,8L-35,8L-39,-6Z" ' + hairAttr + '/></g>' +
           '<circle cx="-33" cy="14" r="5.5" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="1.8"/>' +

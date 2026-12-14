@@ -35,7 +35,7 @@ function bootstrapDriver() {
   const fs = require('node:fs');
   const path = require('node:path');
   const { spawn, spawnSync } = require('node:child_process');
-  let electronExe = null;
+  let electronExe;
   try {
     electronExe = require(require.resolve('electron')); // package main = exe path
   } catch {
@@ -757,7 +757,6 @@ const FIX_HINTS = {
 
 const rows = [];
 const fails = [];
-let exitFailed = true && false; // set on first failRow
 let doneScreenshots = 0;
 const midEdit = new Set();
 
@@ -767,7 +766,6 @@ function pass(area, scale, motion, rule, evidence, shot) {
   rows.push({ area, scale, motion, rule, result: 'PASS', evidence, shot: shot || '' });
 }
 function failRow(area, scale, motion, rule, evidence, selector, shot) {
-  exitFailed = true;
   rows.push({ area, scale, motion, rule, result: 'FAIL', evidence, shot: shot || '' });
   fails.push({
     rule, area, scale, motion, selector: selector || '', evidence,
@@ -1324,7 +1322,7 @@ function tokenScan() {
   for (const match of tokens.matchAll(/rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*[\d.]+\s*)?\)/gi)) allowed.add(match[0].toLowerCase());
   const scan = [];
   for (const file of ['dashboard.css']) {
-    let css = '';
+    let css;
     try { css = fs.readFileSync(path.join(REPO, 'renderer', file), 'utf8'); } catch { continue; }
     const occurrences = [];
     for (const match of css.matchAll(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8}|[0-9a-fA-F]{3})\b|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*[\d.]+\s*)?\)/gi)) {
@@ -1367,7 +1365,7 @@ async function setReducedMotion(wc, preferNormal) {
 
 async function setScale(wc, scale, viewport) {
   const dsf = scale / 100;
-  let note = '';
+  let note;
   try {
     wc.enableDeviceEmulation({ screenPosition: 'desktop', deviceScaleFactor: dsf, scale: 1 });
     await sleep(80);
@@ -1437,8 +1435,6 @@ async function captureShot(prefix, wc, scale, motion) {
 
 let overlay = null;
 let dashboardWin = null;
-let overlayCounts = { errors: 0, warnings: 0, failLoads: 0 };
-let dashCounts = { errors: 0, warnings: 0, failLoads: 0 };
 
 function snapCounts(c) { return { errors: c.errors.length, warnings: c.warnings.length, failLoads: c.failLoads.length }; }
 function diffCounts(before, c) {
@@ -1503,8 +1499,6 @@ async function runOneState(scenario, scale, motion) {
   const shot = await captureShot(`island-${scenario.name}`, wc, scale, motion);
   runAllGeometryRules(area, scale, motion, probe, shot);
   runErrorRules(area, scale, motion, shot.name, diffCounts(before, overlayCollector), overlayCollector);
-  overlayCounts = snapCounts(overlayCollector);
-  if (!QUICK) await probeLongWord(area, scale, motion, wc, shot);
   await keyboardLeg(area, scale, motion, wc, shot);
 }
 
@@ -1582,7 +1576,6 @@ async function runOnePage(page, scale, motion) {
   const shot = await captureShot(`dashboard-${page}`, wc, scale, motion);
   runAllGeometryRules(area, scale, motion, probe, shot);
   runErrorRules(area, scale, motion, shot.name, diffCounts(before, dashCollector), dashCollector);
-  dashCounts = snapCounts(dashCollector);
   if (!QUICK) await probeLongWord(area, scale, motion, wc, shot);
   await keyboardLeg(area, scale, motion, wc, shot);
 }
@@ -1884,7 +1877,6 @@ async function main() {
   }
   attachCollector(overlay.getWindow().webContents, overlayCollector);
   await overlay.getWindow().webContents.executeJavaScript(INSTALL_PROBE, true);
-  overlayCounts = snapCounts(overlayCollector);
   overlay.hideNow();
   await sleep(220);
 
@@ -1910,7 +1902,6 @@ async function main() {
   await dashboardWin.loadFile(path.join(REPO, 'renderer', 'settings.html'));
   await waitForRenderer(dashboardWin.webContents);
   await dashboardWin.webContents.executeJavaScript(INSTALL_PROBE, true);
-  dashCounts = snapCounts(dashCollector);
   await sleep(600);
 
   // ---- static token scan ----

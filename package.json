@@ -12,6 +12,7 @@
     "start": "electron .",
     "ui-gallery": "electron . --ui-gallery",
     "selftest": "node selftest.cjs",
+    "test": "npm run lint && npm run verify && npm run test:services && npm run test:asr",
     "test:services": "node scripts/service-tests.cjs",
     "test:asr": "node scripts/asr-test.cjs",
     "test:asr:integration": "node scripts/asr-test.cjs --integration --no-python",
@@ -21,6 +22,7 @@
     "build:whisper": "node scripts/build-whisper.cjs",
     "dist": "npm run build:icon && npm run build:whisper && electron-builder --win nsis",
     "dist:dir": "npm run build:icon && npm run build:whisper && electron-builder --win --dir",
+    "lint": "eslint .",
     "verify": "node scripts/verify.cjs"
   },
   "dependencies": {
@@ -29,8 +31,11 @@
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
+    "@eslint/js": "^10.0.1",
     "electron": "45.0.0",
-    "electron-builder": "^26.15.3"
+    "electron-builder": "^26.15.3",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
   },
   "build": {
     "appId": "com.voxa.assistant",
