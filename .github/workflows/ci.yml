@@ -47,6 +47,9 @@ jobs:
           npm run test:asr *>&1 | Tee-Object -FilePath asr-test.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
+            $tail = (Get-Content asr-test.log -Tail 40 | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' / '
+            $tail = $tail.Replace('%', '%25')
+            Write-Output "::error title=ASR checks::$tail"
             '## ASR checks failed' >> $env:GITHUB_STEP_SUMMARY
             '```' >> $env:GITHUB_STEP_SUMMARY
             Get-Content asr-test.log -Tail 80 >> $env:GITHUB_STEP_SUMMARY
