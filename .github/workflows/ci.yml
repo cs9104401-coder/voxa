@@ -39,8 +39,8 @@ jobs:
       # The ASR unit tests mock the backends, so this is the service's own API
       # surface, not the runtime stack.
       - run: python -m pip install --quiet --disable-pip-version-check -r whisper-server/requirements-test.txt
-      # Tee so a red run leaves its last lines in the job summary, where they are
-      # readable without the log download.
+      # Tee so a red run puts the failing lines in an annotation, readable
+      # without the log download.
       - name: Run the ASR checks
         shell: pwsh
         run: |
@@ -50,9 +50,5 @@ jobs:
             $tail = (Get-Content asr-test.log -Tail 40 | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' / '
             $tail = $tail.Replace('%', '%25')
             Write-Output "::error title=ASR checks::$tail"
-            '## ASR checks failed' >> $env:GITHUB_STEP_SUMMARY
-            '```' >> $env:GITHUB_STEP_SUMMARY
-            Get-Content asr-test.log -Tail 80 >> $env:GITHUB_STEP_SUMMARY
-            '```' >> $env:GITHUB_STEP_SUMMARY
           }
           exit $code
