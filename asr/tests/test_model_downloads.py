@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import threading
 import time
@@ -28,6 +29,13 @@ def spec(**overrides) -> ModelSpec:
     return ModelSpec(**values)
 
 
+def temp_root(directory: str) -> Path:
+    # TemporaryDirectory can hand back an 8.3 short path on Windows
+    # (RUNNER~1). ModelStore resolves its roots, so compare against the
+    # canonical spelling or the assertion fails on path text alone.
+    return Path(os.path.realpath(directory))
+
+
 class ModelStoreTests(unittest.TestCase):
     def make_ready(self, root: Path, name: str) -> Path:
         model = root / "models" / name
@@ -38,14 +46,14 @@ class ModelStoreTests(unittest.TestCase):
 
     def test_existing_model_is_found(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = temp_root(directory)
             expected = self.make_ready(root, "demo-model")
             store = ModelStore(str(root))
             self.assertEqual(store.existing_path(spec()), expected)
 
     def test_cache_names_support_legacy_whisper_directories(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = temp_root(directory)
             expected = self.make_ready(root, "large-v3-turbo")
             store = ModelStore(str(root))
             whisper = spec(
@@ -66,7 +74,7 @@ class ModelStoreTests(unittest.TestCase):
 
     def test_sharded_index_requires_every_shard(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = temp_root(directory)
             model = root / "models" / "demo-model"
             model.mkdir(parents=True)
             (model / "config.json").write_text("{}", encoding="utf-8")
@@ -92,7 +100,7 @@ class ModelStoreTests(unittest.TestCase):
 
     def test_compatibility_directory_is_searched(self) -> None:
         with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as legacy:
-            expected = self.make_ready(Path(legacy), "large-v3-turbo")
+            expected = self.make_ready(temp_root(legacy), "large-v3-turbo")
             store = ModelStore(directory, compatibility_cache_dirs=(legacy,))
             whisper = spec(
                 id="whisper-large-v3-turbo",
