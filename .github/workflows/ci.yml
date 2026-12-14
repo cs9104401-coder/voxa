@@ -36,9 +36,9 @@ jobs:
       - run: npm run lint
       - run: npm run verify
       - run: npm run test:services
-      # The ASR unit tests import the service modules under mocks, so they need
-      # the import-time dependencies and nothing heavier.
-      - run: python -m pip install --quiet --disable-pip-version-check numpy fastapi
+      # The ASR unit tests mock the backends, so this is the service's own API
+      # surface, not the runtime stack.
+      - run: python -m pip install --quiet --disable-pip-version-check -r whisper-server/requirements-test.txt
       # Tee so a red run leaves its last lines in the job summary, where they are
       # readable without the log download.
       - name: Run the ASR checks
