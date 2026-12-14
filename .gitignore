@@ -16,11 +16,10 @@ whisper-server/dist-backup*/
 .selftest-runtime.json
 selftest-report.txt
 build-whisper-log.txt
+build-whisper-err.txt
 debug-log.txt
 find_bad_out.txt
 reference/
-SPEC.md
-AUDIT.md
 
 .claude/settings.local.json
 
