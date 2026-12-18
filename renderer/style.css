@@ -37,7 +37,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--vx-accent, #2997ff);
+  outline: 2px solid var(--vx-focus-ring, var(--vx-accent, #ff9a66));
   outline-offset: 2px;
 }
 

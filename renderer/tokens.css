@@ -1,20 +1,21 @@
 /* ============================================================================
-   Voxa dashboard tokens — "Apple Dark" (getdesign apple system, dark adap-
-   tation). Single source for color, type, spacing, radius, control sizing,
-   motion, and layout values consumed by renderer/dashboard.css. Scoped under
-   .dashboard-body. Link order: assets/fonts.css -> style.css -> tokens.css ->
-   dashboard.css.
+   Voxa dashboard tokens — "Ember Steel".
+   Warm dark DNA, solid layered charcoal surfaces, crisp 1px warm hairlines,
+   one ember-orange accent. Single source for color, type, spacing, radius,
+   control sizing, motion, and layout values consumed by renderer/dashboard.css
+   (and, from phase 2, the overlay sheets). Scoped under .dashboard-body.
+   Link order: assets/fonts.css -> style.css -> tokens.css -> dashboard.css.
    ============================================================================ */
 
 .dashboard-body {
-  /* ---- Surface ladder: three visibly stepped dark levels --------------- */
-  --vx-canvas: #000000;            /* level 0 — app background, sidebar, dock */
-  --vx-surface: #17171a;           /* level 1 — cards, panels */
-  --vx-surface-elevated: #26262a;  /* level 2 — inputs, selects, raised controls */
-  --vx-surface-card: #2c2c30;      /* raised hover / active tiles */
-  --vx-surface-hover: #303035;     /* hover on level-2 controls */
-  --vx-well: #0e0e10;              /* inset panels, progress/meter tracks */
-  --vx-button-fg: #2c2c30;
+  /* ---- Surface ladder: solid, visibly stepped warm charcoals ------------ */
+  --vx-canvas: #121110;            /* level 0 — app background, sidebar, dock */
+  --vx-surface: #1a1816;           /* level 1 — cards, panels */
+  --vx-surface-elevated: #23201d;  /* level 2 — inputs, selects, raised controls */
+  --vx-surface-card: #2a2623;      /* raised hover / active tiles */
+  --vx-surface-hover: #322d29;     /* hover on level-2 controls */
+  --vx-well: #0c0b0a;              /* inset panels, progress/meter tracks */
+  --vx-button-fg: #2a2623;
 
   /* Stage aliases (legacy names kept for inline styles and shared sheets) */
   --vx-stage: var(--vx-canvas);
@@ -26,31 +27,31 @@
   --vx-raised-hover: var(--vx-surface-hover);
   --vx-pop: var(--vx-surface);
 
-  /* ---- Hairlines: 1px at ~8% white ------------------------------------- */
-  --vx-hairline: rgba(255, 255, 255, 0.08);
-  --vx-hairline-soft: rgba(255, 255, 255, 0.06);
-  --vx-hairline-strong: rgba(255, 255, 255, 0.16);
+  /* ---- Hairlines: 1px warm white -------------------------------------- */
+  --vx-hairline: rgba(255, 236, 214, 0.09);
+  --vx-hairline-soft: rgba(255, 236, 214, 0.06);
+  --vx-hairline-strong: rgba(255, 236, 214, 0.18);
   --vx-line-soft: var(--vx-hairline-soft);
   --vx-line: var(--vx-hairline);
   --vx-line-strong: var(--vx-hairline-strong);
-  --vx-wash-1: rgba(255, 255, 255, 0.04);
-  --vx-wash-2: rgba(255, 255, 255, 0.07);
-  --vx-wash-3: rgba(255, 255, 255, 0.10);
-  --vx-scrim: rgba(0, 0, 0, 0.72);
-  --vx-scrim-soft: rgba(0, 0, 0, 0.5);
-  --vx-grain-line: rgba(255, 255, 255, 0.04);
+  --vx-wash-1: rgba(255, 236, 214, 0.04);
+  --vx-wash-2: rgba(255, 236, 214, 0.07);
+  --vx-wash-3: rgba(255, 236, 214, 0.11);
+  --vx-scrim: rgba(8, 7, 6, 0.74);
+  --vx-scrim-soft: rgba(8, 7, 6, 0.5);
+  --vx-grain-line: rgba(255, 236, 214, 0.04);
 
-  /* ---- Text hierarchy --------------------------------------------------- */
+  /* ---- Text hierarchy (all AA on the surface ladder) -------------------- */
   --vx-white: #ffffff;
-  --vx-white-pressed: #e8e8ea;
+  --vx-white-pressed: #f0e9e2;
   --vx-black: #000000;
-  --vx-ink: #f5f5f7;               /* primary — labels, headings */
-  --vx-body: #d1d1d6;              /* body copy */
-  --vx-charcoal: #e5e5ea;
-  --vx-mute: #a1a1a6;              /* secondary — descriptions (>= 4.5:1 on surface + raised) */
-  --vx-ash: #8e8e93;               /* tertiary — placeholders, decorative marks */
-  --vx-stone: #48484a;
-  --vx-on-dark-mute: rgba(255, 255, 255, 0.72);
+  --vx-ink: #f4efe9;               /* primary — labels, headings */
+  --vx-body: #d8cfc6;              /* body copy */
+  --vx-charcoal: #e6dfd8;
+  --vx-mute: #a99f95;              /* secondary — descriptions (6.8:1 on surface) */
+  --vx-ash: #8f857b;               /* tertiary — placeholders, decorative marks */
+  --vx-stone: #4a443f;
+  --vx-on-dark-mute: rgba(255, 247, 240, 0.76);
 
   /* Legacy ink aliases */
   --vx-text: var(--vx-ink);
@@ -60,70 +61,72 @@
   --vx-on-bright: var(--vx-white);
   --vx-paper: var(--vx-white);
   --vx-knob: var(--vx-white);
-  --vx-outline: var(--vx-accent);
+  --vx-outline: var(--vx-focus-ring);
 
-  /* ---- Accent: one blue, Action Blue (Apple dark) ----------------------- */
-  --vx-accent: #2997ff;            /* icons, links, focus outline, active nav icon */
-  --vx-accent-bright: #64d2ff;     /* meter gradient end */
-  --vx-accent-deep: #0066cc;
-  --vx-accent-fill: #0071e3;       /* primary fills: primary button, toggle-on */
-  --vx-accent-fill-hover: #0066cc;
-  --vx-accent-fill-pressed: #005bb5;
-  --vx-accent-soft: rgba(41, 151, 255, 0.16);
-  --vx-on-accent: #ffffff;
-  --vx-focus-ring: #2997ff;
-  --vx-header-bg: rgba(0, 0, 0, 0.82);
+  /* ---- Accent: one ember orange ----------------------------------------- */
+  --vx-accent: #ff6b2c;            /* icons, links, focus outline, active nav icon */
+  --vx-accent-bright: #ff9a66;     /* meter gradient end, hover hovers */
+  --vx-accent-deep: #c2410c;
+  --vx-accent-fill: #ff6b2c;       /* primary fills: primary button, toggle-on */
+  --vx-accent-fill-hover: #ff7d45;
+  --vx-accent-fill-pressed: #e85a1e;
+  --vx-accent-soft: rgba(255, 107, 44, 0.15);
+  --vx-on-accent: #1a0d06;         /* dark ink on ember fills — 6.7:1 */
+  --vx-focus-ring: #ff9a66;
+  --vx-header-bg: #121110;         /* solid sticky header */
 
-  /* Legacy accent aliases */
-  --vx-glow: 41, 151, 255;
-  --vx-glow-strong: rgba(41, 151, 255, 0.34);
-  --vx-glow-soft: rgba(41, 151, 255, 0.18);
+  /* Ember glow — the single, subtle warm light source */
+  --vx-glow: 255, 107, 44;
+  --vx-glow-strong: rgba(255, 107, 44, 0.3);
+  --vx-glow-soft: rgba(255, 107, 44, 0.14);
+  --vx-ember-glow: rgba(255, 107, 44, 0.12);
+  --vx-ember-glow-faint: rgba(255, 107, 44, 0.04);
 
-  /* ---- Status accents (Apple dark) -------------------------------------- */
-  --vx-blue: #2997ff;
-  --vx-blue-rgb: 41, 151, 255;
-  --vx-blue-soft: rgba(41, 151, 255, 0.16);
-  --vx-red: #ff453a;
-  --vx-red-rgb: 255, 69, 58;
-  --vx-red-soft: rgba(255, 69, 58, 0.16);
-  --vx-green: #30d158;
-  --vx-green-rgb: 48, 209, 88;
-  --vx-green-soft: rgba(48, 209, 88, 0.16);
-  --vx-yellow: #ffd60a;
-  --vx-yellow-rgb: 255, 214, 10;
-  --vx-yellow-soft: rgba(255, 214, 10, 0.16);
-  --vx-key-start: #2c2c30;
-  --vx-key-end: #1c1c1e;
-  --vx-stripe-start: #ff5757;
-  --vx-stripe-end: #a1131a;
+  /* ---- Status accents (warm-tuned, AA on charcoal) ---------------------- */
+  --vx-blue: #ff9a66;
+  --vx-blue-rgb: 255, 154, 102;
+  --vx-blue-soft: rgba(255, 154, 102, 0.14);
+  --vx-red: #ff7a6e;
+  --vx-red-rgb: 255, 122, 110;
+  --vx-red-soft: rgba(255, 122, 110, 0.15);
+  --vx-green: #7ddc9c;
+  --vx-green-rgb: 125, 220, 156;
+  --vx-green-soft: rgba(125, 220, 156, 0.14);
+  --vx-yellow: #f2c463;
+  --vx-yellow-rgb: 242, 196, 99;
+  --vx-yellow-soft: rgba(242, 196, 99, 0.14);
+  --vx-key-start: #2a2623;
+  --vx-key-end: #1f1c19;
+  --vx-stripe-start: #ff8a54;
+  --vx-stripe-end: #b93f10;
   --vx-keyback: var(--vx-surface-card);
 
   /* Legacy status aliases */
   --vx-good: var(--vx-green);
-  --vx-good-rgb: 48, 209, 88;
+  --vx-good-rgb: 125, 220, 156;
   --vx-good-ink: var(--vx-green);
   --vx-bad: var(--vx-red);
-  --vx-bad-rgb: 255, 69, 58;
-  --vx-bad-deep-rgb: 255, 60, 50;
+  --vx-bad-rgb: 255, 122, 110;
+  --vx-bad-deep-rgb: 255, 100, 90;
   --vx-bad-ink: var(--vx-red);
   --vx-bad-action: var(--vx-red);
   --vx-warn: var(--vx-yellow);
-  --vx-warn-rgb: 255, 214, 10;
+  --vx-warn-rgb: 242, 196, 99;
   --vx-info: var(--vx-blue);
-  --vx-info-rgb: 41, 151, 255;
-  --vx-lime: var(--vx-blue);
-  --vx-lime-rgb: 41, 151, 255;
-  --vx-paper-rgb: 255, 255, 255;
-  --vx-warm-rgb: 41, 151, 255;
+  --vx-info-rgb: 255, 154, 102;
+  --vx-lime: var(--vx-accent);
+  --vx-lime-rgb: 255, 107, 44;
+  --vx-paper-rgb: 255, 236, 214;
+  --vx-warm-rgb: 255, 107, 44;
   --vx-shadow-rgb: 0, 0, 0;
-  --vx-glow-warm-rgb: 41, 151, 255;
-  --vx-toggle-off: #39393d;
-  --vx-dot-off: #48484a;
+  --vx-glow-warm-rgb: 255, 107, 44;
+  --vx-toggle-off: #3a3531;
+  --vx-dot-off: #4a443f;
 
   /* ---- Control parts ---------------------------------------------------- */
-  --vx-tooltip-bg: #2c2c30;
-  --vx-range-track: #3a3a3c;
-  --vx-shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.6);
+  --vx-tooltip-bg: #2a2623;
+  --vx-range-track: #3a3531;
+  --vx-shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.65);
   --vx-control-h: 38px;
 
   /* ---- Spacing: 4/8 scale ----------------------------------------------- */
@@ -136,20 +139,20 @@
   --vx-sp-7: 32px;
   --vx-sp-8: 40px;
 
-  /* ---- Radii: 4 / 8 / 12 ------------------------------------------------ */
+  /* ---- Radii: 4 / 6 / 8 / 10 / 12 / 16 ---------------------------------- */
   --vx-r-xs: 4px;
   --vx-r-sm: 6px;
   --vx-r-btn: 8px;
-  --vx-r-md: 8px;
+  --vx-r-md: 10px;
   --vx-r-lg: 12px;
   --vx-r-xl: 16px;
   --vx-r-pill: 999px;
 
-  /* ---- Type ------------------------------------------------------------- */
-  --vx-font-display: "Inter", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --vx-font-body: "Inter", "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  /* ---- Type — Syne display, Instrument Sans UI, Fragment Mono mono ------ */
+  --vx-font-display: "Syne", "Instrument Sans", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --vx-font-body: "Instrument Sans", "Segoe UI Variable Text", "Segoe UI", sans-serif;
   --vx-font-mono: "Fragment Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
-  --vx-fs-caption: 12px;
+  --vx-fs-caption: 12px;           /* floor — nothing readable below this */
   --vx-fs-sm: 13px;
   --vx-fs-body: 14px;
   --vx-fs-md: 15px;
@@ -157,25 +160,26 @@
   --vx-fs-card: 17px;
   --vx-fs-h3: 18px;
   --vx-fs-h2: 20px;
-  --vx-fs-title: 30px;
-  --vx-fs-hero: 34px;
-  --vx-fs-stat: 32px;
+  --vx-fs-title: 24px;
+  --vx-fs-hero: 32px;              /* the one display size, page heroes only */
+  --vx-fs-stat: 30px;
   --vx-lh-tight: 1.15;
   --vx-lh-title: 1.2;
   --vx-lh-body: 1.55;
 
-  /* ---- Shadows: floating layers only (cards stay flat) ------------------ */
-  --vx-shadow-pop: 0 18px 44px rgba(0, 0, 0, 0.6);
-  --vx-shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.72);
+  /* ---- Shadows: floating layers only; surfaces stay solid and flat ------ */
+  --vx-shadow-pop: 0 18px 44px rgba(0, 0, 0, 0.62), 0 2px 8px rgba(0, 0, 0, 0.42);
+  --vx-shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.74);
   --vx-shadow-card: none;
   --vx-shadow-float: var(--vx-shadow-pop);
   --vx-shadow-rail: none;
-  --vx-shadow-ember: none;
-  --vx-inset-hi: none;
+  --vx-shadow-ember: 0 0 0 1px rgba(255, 107, 44, 0.22), 0 6px 24px rgba(255, 107, 44, 0.12);
+  --vx-inset-hi: inset 0 1px 0 rgba(255, 236, 214, 0.05);
 
   /* ---- Motion ----------------------------------------------------------- */
   --vx-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --vx-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --vx-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --vx-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --vx-ease-spring: var(--vx-spring);
   --vx-dur-fast: 140ms;
@@ -183,13 +187,13 @@
   --vx-dur-slow: 420ms;
 
   /* ---- Layout ----------------------------------------------------------- */
-  --vx-rail-w: 228px;
+  --vx-rail-w: 224px;
   --vx-rail-compact: 64px;
   --vx-frame-pad: 0px;
-  --vx-topbar-h: 52px;
+  --vx-topbar-h: 56px;
   --vx-drag-h: 32px;
-  --vx-dock-h: 56px;
-  --vx-page-max: 720px;
+  --vx-dock-h: 60px;
+  --vx-page-max: 860px;
 
   /* ---- Legacy aliases (inline modal styles and shared widgets) ---------- */
   --bg: var(--vx-canvas);
@@ -209,4 +213,14 @@
   --bad: var(--vx-red);
   --warning: var(--vx-yellow);
   --shadow: var(--vx-shadow-pop);
+}
+
+/* Window chrome (drag strip + controls) sits outside .dashboard-body scoping
+   for a few shared widgets; mirror the essentials on :root. */
+:root {
+  --vx-focus-ring: #ff9a66;
+  --vx-accent: #ff6b2c;
+  --vx-accent-soft: rgba(255, 107, 44, 0.15);
+  --vx-on-accent: #1a0d06;
+  --vx-header-bg: #121110;
 }

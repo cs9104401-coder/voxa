@@ -37,11 +37,11 @@
 }
 
 .vx-notch[data-state=approval] {
-  border-color: rgba(255, 197, 51, .40);
+  border-color: var(--vx-warn-line);
 }
 
 .vx-notch[data-state=error] {
-  border-color: rgba(255, 97, 97, .42);
+  border-color: var(--vx-bad-line);
 }
 
 .vx-slot {

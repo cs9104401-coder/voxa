@@ -1137,9 +1137,9 @@ function keycap(key) {
   return `<span class="keycap">${esc(label)}</span>`;
 }
 
-function heading(title, subtitle, avatar = false) {
+function heading(title, subtitle, avatar = false, actions = '') {
   const initial = esc((settings.displayName || data.userName || 'V')[0].toUpperCase());
-  return `<header class="page-heading"><div class="greeting${title ? '' : ' no-title'}">${avatar ? `<span class="avatar">${initial}</span>` : ''}<div>${title ? `<h1>${esc(title)}</h1>` : ''}<p>${esc(subtitle)}</p></div></div></header>`;
+  return `<header class="page-heading"><div class="greeting${title ? '' : ' no-title'}">${avatar ? `<span class="avatar">${initial}</span>` : ''}<div class="heading-copy">${title ? `<h1>${esc(title)}</h1>` : ''}<p>${esc(subtitle)}</p></div></div>${actions ? `<div class="heading-actions">${actions}</div>` : ''}</header>`;
 }
 
 function modeCard(mode, title, copy, hotkey, enabled) {
@@ -1259,48 +1259,43 @@ function dashboard() {
   const historyOn = settings.historyEnabled !== false;
   const hotkeyCaps = (hotkey) => String(hotkey || '').split('+').filter(Boolean).map((key) => `<span class="keycap">${esc(key)}</span>`).join('');
   const modelLabel = config.model || 'No model selected';
-  return `${heading('', 'Your voice workspace is ready when you are.', true)}
-  <section class="hero-card">
-    <div class="hero-copy">
+  return `${heading(`${greeting}, ${name}.`, 'Your voice workspace is ready when you are.', false, `
+    <button class="button primary" data-page-link="agent">Set up Agent</button>
+    <button class="button" data-page-link="dictation">Set up dictation</button>
+    <button class="button ghost" data-action="health">Check services</button>`)}
+  <section class="status-deck" aria-label="Status summary">
+    <div class="status-deck-head">
+      <span class="status-deck-title"><span class="palette-dot"></span>Voice workspace</span>
       <div class="hero-chips">
         ${healthChip('healthOllama', serviceStatus(health.ollama, 'Ollama'))}
         ${healthChip('healthWhisper', speechChipStatus())}
         <span class="chip"><b>${esc(providerLabel(provider))}</b>${esc(modelLabel)}</span>
       </div>
-      <h1 class="hero-title">${esc(greeting)}, ${esc(name)}.</h1>
-      <p class="hero-sub">Hold a shortcut, speak, and the island transcribes. Dictation types into any focused field, Agent answers with approved desktop actions, and voice and history stay local.</p>
-      <div class="hero-actions">
-        <button class="button primary" data-page-link="agent">Set up Agent</button>
-        <button class="button" data-page-link="dictation">Set up dictation</button>
-        <button class="button ghost" data-action="health">Check services</button>
+      <span class="palette-hint"><span class="keycap">${esc(styleLabel)}</span></span>
+    </div>
+    <div class="palette-rows status-grid">
+      <div class="palette-row is-active">
+        <span class="palette-tile">${icon('M9 3h6v10H9zM6 11a6 6 0 0 0 12 0M12 17v3')}</span>
+        <div class="summary-cell"><b>Dictation</b><small>${dictationOn ? 'Ready to type on release' : 'Turned off'}</small></div>
+        <span class="palette-hint">${hotkeyCaps(settings.dictationHotkey || 'Ctrl+Q')}</span>
+      </div>
+      <div class="palette-row">
+        <span class="palette-tile">${icon('M12 3v3m0 12v3M4 8h4m8 0h4M4 16h4m8 0h4M9 12a3 3 0 1 1 6 0 3 3 0 0 1-6 0')}</span>
+        <div class="summary-cell"><b>Agent</b><small>${agentOn ? 'Ready for approved actions' : 'Turned off'}</small></div>
+        <span class="palette-hint">${hotkeyCaps(settings.agentHotkey || 'Alt+Q')}</span>
+      </div>
+      <div class="palette-row">
+        <span class="palette-tile">${icon('M4 5h16v15H4zM8 3v4m8-4v4M4 10h16')}</span>
+        <div class="summary-cell"><b>History</b><small>${historyOn ? 'Saving turns on this device' : 'Paused'}</small></div>
+        <span class="badge ${historyOn ? 'good' : ''}">${historyOn ? 'On' : 'Off'}</span>
+      </div>
+      <div class="palette-row">
+        <span class="palette-tile">${icon('M4 20V5m0 15h16M8 16l4-5 3 2 5-7')}</span>
+        <div class="summary-cell"><b>Saved turns</b><small>${turns.length ? 'Recent activity on Insights' : 'No turns saved yet'}</small></div>
+        <span class="badge info">${turns.length}</span>
       </div>
     </div>
-    <aside class="hero-side" aria-label="Status summary">
-      <div class="palette-search">${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5.5-1.5L21 21')}<span>Voice workspace</span><span class="palette-hint"><span class="keycap">${esc(styleLabel)}</span></span></div>
-      <div class="palette-rows">
-        <div class="palette-row is-active">
-          <span class="palette-tile">${icon('M9 3h6v10H9zM6 11a6 6 0 0 0 12 0M12 17v3')}</span>
-          <div class="summary-cell"><b>Dictation</b><small>${dictationOn ? 'Ready to type on release' : 'Turned off'}</small></div>
-          <span class="palette-hint">${hotkeyCaps(settings.dictationHotkey || 'Ctrl+Q')}</span>
-        </div>
-        <div class="palette-row">
-          <span class="palette-tile">${icon('M12 3v3m0 12v3M4 8h4m8 0h4M4 16h4m8 0h4M9 12a3 3 0 1 1 6 0 3 3 0 0 1-6 0')}</span>
-          <div class="summary-cell"><b>Agent</b><small>${agentOn ? 'Ready for approved actions' : 'Turned off'}</small></div>
-          <span class="palette-hint">${hotkeyCaps(settings.agentHotkey || 'Alt+Q')}</span>
-        </div>
-        <div class="palette-row">
-          <span class="palette-tile">${icon('M4 5h16v15H4zM8 3v4m8-4v4M4 10h16')}</span>
-          <div class="summary-cell"><b>History</b><small>${historyOn ? 'Saving turns on this device' : 'Paused'}</small></div>
-          <span class="badge ${historyOn ? 'good' : ''}">${historyOn ? 'On' : 'Off'}</span>
-        </div>
-        <div class="palette-row">
-          <span class="palette-tile">${icon('M4 20V5m0 15h16M8 16l4-5 3 2 5-7')}</span>
-          <div class="summary-cell"><b>Saved turns</b><small>${turns.length ? 'Recent activity on Insights' : 'No turns saved yet'}</small></div>
-          <span class="badge info">${turns.length}</span>
-        </div>
-      </div>
-      <div class="palette-foot"><span class="palette-dot"></span><small>Local-first · nothing leaves this device</small></div>
-    </aside>
+    <div class="palette-foot"><span class="palette-dot"></span><small>Local-first · nothing leaves this device</small><span class="palette-foot-note">Hold a shortcut, speak, and Voxa types it in.</span></div>
   </section>
   <div class="section-head"><h2>Voice modes</h2><p>Two ways to wake Voxa up.</p></div>
   <div class="mode-grid">
@@ -1317,9 +1312,9 @@ function dashboard() {
   <div class="section-head"><h2>Recent turns</h2><button class="button" data-page-link="insights">Open Insights</button></div>
   <div class="card rows-card">${recentTurns.length ? recentTurns.map((turn) => `<div class="row"><span class="row-icon">${icon('M12 7v5l3 2m9-2A9 9 0 1 1 3 12a9 9 0 0 1 18 0Z')}</span><div class="row-main"><b>${esc(turn.said)}</b><small>${esc(turn.did)}</small></div><small>${new Date(turn.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') : '<div class="empty">No saved turns yet. Dictate or ask with the island and they will appear here.</div>'}</div>
   <div class="section-head"><h2>Privacy</h2><p>Decide what Voxa keeps on this device.</p></div>
-  <div class="card">
-    <div class="row-side" style="justify-content:space-between;align-items:flex-start"><div class="row-main"><b>Save turn history</b><small class="card-note">When off, new dictation, agent, and chat turns stay out of history and logs.</small></div>${toggle('historyEnabled', settings.historyEnabled !== false, 'Save turn history', 'historyEnabled')}</div>
-    <div class="row-side" style="justify-content:space-between;margin-top:12px"><span class="card-note">Clear all data removes saved turns, chat, memory, activity logs, and downloaded voice models from this device.</span><button class="button danger" data-action="clear-all-data">Clear all data</button></div>
+  <div class="card rows-card privacy-card">
+    <div class="row"><span class="row-icon">${icon('M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z')}</span><div class="row-main"><b>Save turn history</b><small class="card-note">When off, new dictation, agent, and chat turns stay out of history and logs.</small></div><div class="row-side">${toggle('historyEnabled', settings.historyEnabled !== false, 'Save turn history', 'historyEnabled')}</div></div>
+    <div class="row"><span class="row-icon">${icon('M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13')}</span><div class="row-main"><b>Clear all data</b><small class="card-note">Removes saved turns, chat, memory, activity logs, and downloaded voice models from this device.</small></div><div class="row-side"><button class="button danger" data-action="clear-all-data">Clear all data</button></div></div>
   </div>
   ${data.gallery ? `<div class="section-head"><h2>Overlay playground</h2><p>Preview every island state without starting a turn.</p></div>${gallery()}` : ''}
   <div class="section-head tips-head"><div><h2>Tips</h2><p>Small ideas to get started.</p></div><div class="carousel-controls"><button class="icon-button" data-carousel="-1" aria-label="Previous tips">‹</button><button class="icon-button" data-carousel="1" aria-label="Next tips">›</button></div></div>
@@ -1355,7 +1350,7 @@ function historyResults() {
 function historyPage() {
   return `${heading('History', 'Search a past request and its result.')}
   <div class="page-stack">
-    <div class="history-tools"><input id="historySearch" class="input" aria-label="Search history" placeholder="Search history" value="${esc(historyQuery)}"><button class="button" data-action="clear-history">Clear history</button></div>
+    <div class="history-tools"><input id="historySearch" class="input" aria-label="Search history" placeholder="Search history" value="${esc(historyQuery)}"><button class="button danger" data-action="clear-history">Clear history</button></div>
     <div id="historyResults">${historyResults()}</div>
   </div>`;
 }
@@ -2273,7 +2268,21 @@ function settingsPage() {
 
 function about() {
   return `${heading(`About ${api.appName}`, 'A calm voice workspace for everyday work.')}
-  <article class="card"><h2 class="card-title">${esc(api.appName)}</h2><p class="card-note">Voice notes, focused dictation, and approved desktop actions in one local workspace. Audio and turn history stay on this computer unless you choose a cloud model or transcription provider.</p></article>`;
+  <div class="page-stack">
+    <article class="card about-hero">
+      <div class="about-brand"><span class="brand-mark"><svg viewBox="0 0 32 32"><path d="M5 17h5l3-8 6 15 3-7h5"/></svg></span><div><h2>${esc(api.appName)}</h2><p>Version ${esc(data.appVersion || '1.0.0')}</p></div></div>
+      <p class="card-note">Voice notes, focused dictation, and approved desktop actions in one local workspace.</p>
+    </article>
+    <article class="card rows-card">
+      <div class="row"><div class="row-main"><b>Privacy</b><small>Audio and turn history stay on this computer unless you choose a cloud model or transcription provider.</small></div></div>
+      <div class="row"><div class="row-main"><b>Current mode</b><small>Chosen in Home, applied to every shortcut.</small></div><span class="badge info">${esc(settings.mode || 'agent')}</span></div>
+      <div class="row"><div class="row-main"><b>Storage</b><small>Settings, logs, and history live in your local Voxa data folder.</small></div></div>
+    </article>
+    <article class="card rows-card">
+      <div class="row"><div class="row-main"><b>Open logs</b><small>Inspect activation, microphone, and tool events.</small></div><button class="button" data-page-link="logs">Logs</button></div>
+      <div class="row"><div class="row-main"><b>Settings</b><small>Companion, overlay, and update preferences.</small></div><button class="button" data-page-link="settings">Settings</button></div>
+    </article>
+  </div>`;
 }
 
 function filteredLogLines() {
@@ -3030,6 +3039,17 @@ function wire() {
     };
   }
 
+  const sidebarToggle = $('#sidebarToggle');
+  if (sidebarToggle) {
+    sidebarToggle.onclick = () => {
+      const collapsed = document.body.classList.toggle('sidebar-compact');
+      try {
+        localStorage.setItem('voxa.sidebarCompact', collapsed ? '1' : '0');
+      } catch { /* storage unavailable — visual-only preference */ }
+      sidebarToggle.setAttribute('aria-pressed', String(collapsed));
+      sidebarToggle.setAttribute('title', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    };
+  }
   const userMenu = $('#userMenu');
   if (userMenu) {
     userMenu.onclick = (event) => {
@@ -3936,5 +3956,17 @@ window.addEventListener('error', (event) => {
 window.addEventListener('unhandledrejection', (event) => {
   console.error('dashboard unhandled rejection', event.reason || 'unknown rejection');
 });
+
+(function restoreSidebarMode() {
+  try {
+    if (localStorage.getItem('voxa.sidebarCompact') !== '1') return;
+    document.body.classList.add('sidebar-compact');
+    const toggle = $('#sidebarToggle');
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', 'true');
+      toggle.setAttribute('title', 'Expand sidebar');
+    }
+  } catch { /* storage unavailable — default expanded sidebar */ }
+})();
 
 void load();

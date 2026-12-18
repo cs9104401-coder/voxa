@@ -1,6 +1,8 @@
-/* Window shell + "Command Dark" tokens for the overlay (notch, pill, extras).
-   Raycast system via getdesign.md: near-black surfaces, 1px hairlines, white
-   pill primary, saturated accents only for status. Fonts: Inter + ss03. */
+/* Window shell + "Ember Steel" tokens for the overlay (notch, pill, extras).
+   Same palette as the dashboard (renderer/tokens.css): warm dark DNA, solid
+   layered charcoal surfaces, crisp 1px warm hairlines, one ember-orange accent
+   and one subtle ember glow. Fonts: Syne display, Instrument Sans UI,
+   Fragment Mono code. Geometry lives in notch.css / overlay-extras.css. */
 :root {
   /* ---- Motion -------------------------------------------------------------- */
   --spring: cubic-bezier(.22, 1, .36, 1);
@@ -11,74 +13,78 @@
   --vx-sy: 1;
 
   /* ---- Surface ladder ------------------------------------------------------- */
-  --vx-stage: #07080a;
-  --vx-shell: #0d0d0d;
-  --vx-rail: #0d0d0d;
-  --vx-card: #101111;
-  --vx-card-hover: #121212;
-  --vx-raised: #101111;
-  --vx-raised-hover: #18191a;
-  --vx-pop: #0d0d0d;
-  --vx-well: #101111;
+  --vx-stage: #121110;
+  --vx-shell: #121110;
+  --vx-rail: #1a1816;
+  --vx-card: #121110;
+  --vx-card-hover: #23201d;
+  --vx-raised: #23201d;
+  --vx-raised-hover: #2e2925;
+  --vx-pop: #1a1816;
+  --vx-well: #0c0b0a;
   --vx-white: #ffffff;
   --vx-black: #000000;
 
-  /* ---- Neutral glow (no colour halo in Command Dark) ----------------------- */
-  --vx-glow: 255, 255, 255;
-  --vx-glow-strong: rgba(var(--vx-glow), .26);
-  --vx-glow-soft: rgba(var(--vx-glow), .08);
+  /* ---- Ember glow ----------------------------------------------------------- */
+  --vx-glow: 255, 107, 44;
+  --vx-glow-strong: rgba(var(--vx-glow), .3);
+  --vx-glow-soft: rgba(var(--vx-glow), .14);
 
   /* ---- Hairlines ------------------------------------------------------------ */
-  --vx-paper-rgb: 255, 255, 255;
+  --vx-paper-rgb: 255, 236, 214;
   --vx-shadow-rgb: 0, 0, 0;
-  --vx-line-soft: rgba(255, 255, 255, .08);
-  --vx-line: #242728;
-  --vx-line-strong: rgba(255, 255, 255, .16);
-  --vx-line-accent: rgba(255, 255, 255, .26);
-  --vx-wash-1: rgba(255, 255, 255, .035);
-  --vx-wash-2: rgba(255, 255, 255, .06);
-  --vx-wash-3: rgba(255, 255, 255, .09);
+  --vx-line-soft: rgba(255, 236, 214, .07);
+  --vx-line: rgba(255, 236, 214, .11);
+  --vx-line-strong: rgba(255, 236, 214, .2);
+  --vx-line-accent: rgba(255, 107, 44, .65);
+  --vx-wash-1: rgba(255, 236, 214, .04);
+  --vx-wash-2: rgba(255, 236, 214, .07);
+  --vx-wash-3: rgba(255, 236, 214, .11);
 
   /* ---- Ink ------------------------------------------------------------------ */
-  --vx-text: #f4f4f6;
-  --vx-text-soft: #cdcdcd;
-  --vx-text-muted: #9c9c9d;
-  --vx-text-faint: #8f9092;
-  --vx-on-bright: #000000;
-  --vx-on-accent-soft: #f4f4f6;
-  --vx-paper-warm: #07080a;
+  --vx-text: #f4efe9;
+  --vx-text-soft: #d8cfc6;
+  --vx-text-muted: #a99f95;
+  --vx-text-faint: #8f857b;
+  --vx-on-bright: #1a0d06;
+  --vx-on-accent-soft: #f4efe9;
+  --vx-paper-warm: #121110;
 
-  /* ---- Action: white pill --------------------------------------------------- */
-  --vx-accent: #ffffff;
-  --vx-accent-bright: #e8e8e8;
-  --vx-accent-deep: #d4d4d5;
-  --vx-accent-text: #f4f4f6;
-  --vx-accent-soft: rgba(255, 255, 255, .10);
+  /* ---- Action: ember -------------------------------------------------------- */
+  --vx-accent: #ff6b2c;
+  --vx-accent-bright: #ff9a66;
+  --vx-accent-deep: #c2410c;
+  --vx-accent-text: #ff9a66;
+  --vx-accent-soft: rgba(255, 107, 44, .16);
 
   /* ---- Status accents (dots, badges, media) -------------------------------- */
-  --vx-good: #59d499;
-  --vx-good-ink: #7fe0b4;
-  --vx-good-soft: rgba(89, 212, 153, .14);
-  --vx-bad: #ff6161;
-  --vx-bad-ink: #ff8a8a;
-  --vx-bad-soft: rgba(255, 97, 97, .14);
-  --vx-warn: #ffc533;
-  --vx-warn-soft: rgba(255, 197, 51, .14);
-  --vx-info: #57c1ff;
-  --vx-info-ink: #8fd3ff;
-  --vx-info-soft: rgba(87, 193, 255, .14);
-  --vx-lime: #ffc533;
-  --vx-outline: #ffffff;
+  --vx-good: #7ddc9c;
+  --vx-good-ink: #7ddc9c;
+  --vx-good-soft: rgba(125, 220, 156, .14);
+  --vx-good-line: rgba(125, 220, 156, .36);
+  --vx-bad: #ff7a6e;
+  --vx-bad-ink: #ff7a6e;
+  --vx-bad-soft: rgba(255, 122, 110, .15);
+  --vx-bad-line: rgba(255, 122, 110, .45);
+  --vx-warn: #f2c463;
+  --vx-warn-soft: rgba(242, 196, 99, .14);
+  --vx-warn-line: rgba(242, 196, 99, .42);
+  --vx-info: #ff9a66;
+  --vx-info-ink: #ff9a66;
+  --vx-info-soft: rgba(255, 154, 102, .14);
+  --vx-info-line: rgba(255, 154, 102, .38);
+  --vx-lime: #ff6b2c;
+  --vx-outline: #ff9a66;
 
   /* ---- Type ----------------------------------------------------------------- */
-  --vx-font-display: "Inter", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --vx-font-body: "Inter", "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --vx-font-display: "Syne", "Instrument Sans", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --vx-font-body: "Instrument Sans", "Segoe UI Variable Text", "Segoe UI", sans-serif;
   --vx-font-mono: "Fragment Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
 
   /* ---- Floating-layer shadows only ------------------------------------------ */
   --vx-shadow-float: 0 12px 32px rgba(var(--vx-shadow-rgb), .55);
-  --vx-shadow-pop: 0 18px 44px rgba(var(--vx-shadow-rgb), .6);
-  --vx-shadow-ember: none;
+  --vx-shadow-pop: 0 18px 44px rgba(var(--vx-shadow-rgb), .62), 0 2px 8px rgba(var(--vx-shadow-rgb), .42);
+  --vx-shadow-ember: 0 0 0 1px rgba(255, 107, 44, .22), 0 6px 24px rgba(255, 107, 44, .14);
   --vx-inset-hi: inset 0 1px 0 rgba(var(--vx-paper-rgb), .05);
 
   /* ---- Legacy kit aliases --------------------------------------------------- */
@@ -95,7 +101,7 @@ body {
   background: transparent;
   color: var(--vx-text);
   font: 14px/1.45 var(--vx-font-body);
-  font-feature-settings: "calt", "kern", "liga", "ss03";
+  font-feature-settings: "calt", "kern", "liga";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

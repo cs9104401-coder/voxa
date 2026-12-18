@@ -883,7 +883,7 @@ body[data-panel] .vx-pill {
 
 .vxe-chip[data-state="playing"] {
   color: var(--vx-good);
-  border-color: rgba(89, 212, 153, .30);
+  border-color: var(--vx-good-line);
   background: var(--vx-good-soft);
 }
 
@@ -965,7 +965,7 @@ body[data-panel] .vx-pill {
 }
 
 .vxe-toast[data-tone="error"] {
-  border-color: rgba(255, 97, 97, .42);
+  border-color: var(--vx-bad-line);
   color: var(--vx-bad-ink);
 }
 
