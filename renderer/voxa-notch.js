@@ -540,8 +540,8 @@
       }
       var sizeNow = 'compact', pendingSwap = 0, pendingSwapSize = '', motionOn = true;
       var SIZES = {
-        bob:    { compact: [132, 64, 32], medium: [330, 70, 35], expanded: [470, 196, 36], chat: [470, 360, 36], media: [470, 190, 36] },
-        couple: { compact: [178, 64, 32], medium: [390, 70, 35], expanded: [520, 196, 36], chat: [470, 360, 36], media: [500, 190, 36] }
+        bob:    { compact: [132, 64, 32], medium: [392, 70, 35], expanded: [470, 196, 36], chat: [470, 360, 36], media: [470, 190, 36] },
+        couple: { compact: [178, 64, 32], medium: [420, 70, 35], expanded: [520, 196, 36], chat: [470, 360, 36], media: [500, 190, 36] }
       };
       var SP = [132, 64, 32], SV = [0, 0, 0], ST = [132, 64, 32], spRaf = 0, spLast = 0, K = 270, Cd = 23;
       function targetFor() {

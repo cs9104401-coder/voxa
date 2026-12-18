@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import io
 import logging
 import os
@@ -32,9 +33,11 @@ logger = logging.getLogger("voxa.kokoro")
 
 import soundfile as sf  # noqa: E402
 import uvicorn  # noqa: E402
-from fastapi import FastAPI, HTTPException  # noqa: E402
-from fastapi.responses import Response  # noqa: E402
+from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.responses import JSONResponse, Response  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
+
+SERVER_TOKEN = os.getenv("VOXA_KOKORO_TOKEN", "").strip()
 
 # kokoro_onnx is imported lazily inside _load_model() so startup is instant
 # and import errors surface as a clean 503 rather than a crash.
@@ -150,6 +153,15 @@ async def lifespan(application: FastAPI):
 app = FastAPI(title="Voxa Kokoro TTS", lifespan=lifespan)
 
 
+@app.middleware("http")
+async def require_token(request: Request, call_next):
+    if SERVER_TOKEN and request.url.path != "/health":
+        supplied = request.headers.get("x-voxa-token", "")
+        if not hmac.compare_digest(supplied.encode("utf-8"), SERVER_TOKEN.encode("utf-8")):
+            return JSONResponse({"detail": "Unauthorized."}, status_code=401)
+    return await call_next(request)
+
+
 class SpeechRequest(BaseModel):
     input: str
     voice: str = "af_heart"
@@ -177,8 +189,7 @@ def health() -> dict[str, Any]:
         "load_error": _state.load_error,
         "circuit_open": _state.circuit_open,
         "consecutive_failures": _state.consecutive_failures,
-        "model_path": _state.model_path,
-        "voices_file": _state.voices_file,
+        "pid": os.getpid(),
     }
 
 

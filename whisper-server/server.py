@@ -3,12 +3,51 @@ from __future__ import annotations
 import argparse
 import asyncio
 import gc
+import hashlib
+import hmac
+import importlib.util
+import json
 import logging
 import os
 import re
+import sys
 import threading
 import time
 import urllib.request
+
+
+def configure_cuda_libraries() -> None:
+    """Expose cuBLAS/cuDNN DLLs shipped by the pip dependencies to the loader.
+
+    CTranslate2 loads cuBLAS lazily on the first CUDA inference, and the pip
+    wheels put the DLLs under site-packages/nvidia on a directory that is not
+    on PATH. Registering it here keeps the CUDA path working in dev and in the
+    frozen executable without touching the machine's PATH.
+    """
+    if sys.platform != "win32":
+        return
+    roots = [root for package in ("nvidia.cublas", "nvidia.cudnn", "nvidia.cuda_nvrtc")
+             for spec in [importlib.util.find_spec(package)]
+             if spec and spec.submodule_search_locations
+             for root in spec.submodule_search_locations]
+    frozen_root = getattr(sys, "_MEIPASS", "")
+    if frozen_root and os.path.isdir(os.path.join(frozen_root, "nvidia")):
+        roots.extend(os.path.join(frozen_root, "nvidia", name)
+                     for name in os.listdir(os.path.join(frozen_root, "nvidia")))
+    for root in roots:
+        for sub in ("bin", "lib"):
+            directory = os.path.join(root, sub)
+            if not os.path.isdir(directory):
+                continue
+            try:
+                os.add_dll_directory(directory)
+            except OSError:
+                pass
+            if directory.lower() not in os.environ.get("PATH", "").lower():
+                os.environ["PATH"] = directory + os.pathsep + os.environ.get("PATH", "")
+
+
+configure_cuda_libraries()
 
 
 def configure_cache_dir() -> str:
@@ -38,7 +77,8 @@ from typing import Any
 
 import numpy as np
 import uvicorn
-from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from faster_whisper import WhisperModel
 from huggingface_hub import HfApi, hf_hub_url
 from huggingface_hub.constants import HF_HUB_CACHE
@@ -80,6 +120,8 @@ MODEL_SPECS: dict[str, dict[str, Any]] = {
     },
 }
 DOWNLOAD_ROOT = Path(HF_HUB_CACHE).parent / "models"
+MANIFEST_NAME = ".voxa-verified.json"
+SERVER_TOKEN = os.getenv("VOXA_WHISPER_TOKEN", "").strip()
 logger = logging.getLogger("voxa.whisper")
 
 
@@ -200,13 +242,104 @@ def hf_repo_directory(repo_id: str) -> Path:
     return Path(HF_HUB_CACHE) / f"models--{repo_id.replace('/', '--')}"
 
 
+def hash_file(path: Path, algorithm: str) -> str:
+    digest = hashlib.new(algorithm)
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(DOWNLOAD_CHUNK_BYTES)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def matches_expected(path: Path, expected: str) -> bool:
+    if not expected:
+        return True
+    algorithm, _, wanted = expected.partition(":")
+    if algorithm not in {"sha256", "git-sha1"} or not wanted:
+        return False
+    try:
+        if algorithm == "sha256":
+            actual = hash_file(path, "sha256")
+        else:
+            size = path.stat().st_size
+            digest = hashlib.sha1(f"blob {size}\0".encode("ascii"))
+            with path.open("rb") as handle:
+                while True:
+                    chunk = handle.read(DOWNLOAD_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+            actual = digest.hexdigest()
+        return hmac.compare_digest(actual, wanted.lower())
+    except OSError:
+        return False
+
+
+def write_manifest(target: Path, entries: dict[str, dict[str, Any]]) -> None:
+    manifest = target / MANIFEST_NAME
+    temporary = manifest.with_name(f"{MANIFEST_NAME}.tmp")
+    try:
+        temporary.write_text(json.dumps({"files": entries}, indent=2), encoding="utf-8")
+        os.replace(temporary, manifest)
+    except OSError as exc:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        logger.warning("Could not write model integrity manifest in %s: %s", target, exc)
+
+
+def manifest_ready(path: Path) -> bool:
+    manifest = path / MANIFEST_NAME
+    if not manifest.is_file():
+        return True  # Legacy caches without a manifest keep working.
+    try:
+        entries = json.loads(manifest.read_text(encoding="utf-8")).get("files")
+        if not isinstance(entries, dict):
+            return False
+        for name, record in entries.items():
+            if "/" in name or "\\" in name or name in {"", ".", ".."}:
+                return False
+            if not isinstance(record, dict):
+                return False
+            item = path / name
+            stat = item.stat()
+            if stat.st_size != int(record.get("size", -1)):
+                return False
+            if stat.st_mtime_ns != int(record.get("mtime_ns", -1)):
+                return False
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def is_allowed_local_model_dir(model: str) -> bool:
+    try:
+        path = Path(model).resolve(strict=True)
+    except OSError:
+        return False
+    if not path.is_dir():
+        return False
+    for root in (DOWNLOAD_ROOT, Path(HF_HUB_CACHE)):
+        try:
+            path.relative_to(root.resolve())
+            return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
 def model_snapshot_ready(local_path: str) -> bool:
     path = Path(local_path)
     try:
         required = ("config.json", "model.bin", "tokenizer.json")
         if not all((path / name).is_file() and (path / name).stat().st_size > 0 for name in required):
             return False
-        return any(item.is_file() and item.stat().st_size > 0 and item.name.startswith("vocabulary.") for item in path.iterdir())
+        if not any(item.is_file() and item.stat().st_size > 0 and item.name.startswith("vocabulary.") for item in path.iterdir()):
+            return False
+        return manifest_ready(path)
     except OSError:
         return False
 
@@ -225,7 +358,7 @@ def hf_snapshot_path(repo_id: str) -> Path | None:
 
 def downloaded_model_path(model: str) -> str | None:
     if os.path.isdir(model):
-        return model if model_snapshot_ready(model) else None
+        return model if is_allowed_local_model_dir(model) and model_snapshot_ready(model) else None
     spec = MODEL_SPECS.get(model)
     if not spec:
         return None
@@ -246,13 +379,24 @@ def percent_for(downloaded: int, total: int) -> int | None:
     return max(0, min(100, int(downloaded * 100 / total)))
 
 
-def model_files(repo_id: str) -> list[tuple[str, int]]:
+def model_files(repo_id: str) -> list[tuple[str, int, str]]:
     info = HfApi().model_info(repo_id, files_metadata=True)
-    files = []
+    files: list[tuple[str, int, str]] = []
     for sibling in info.siblings:
         filename = str(sibling.rfilename)
-        if allowed_model_file(filename):
-            files.append((filename, int(sibling.size or 0)))
+        if not allowed_model_file(filename):
+            continue
+        expected = ""
+        lfs = getattr(sibling, "lfs", None)
+        if lfs is not None:
+            sha = lfs.get("sha256") if isinstance(lfs, dict) else getattr(lfs, "sha256", None)
+            if sha:
+                expected = f"sha256:{sha}"
+        if not expected:
+            blob_id = getattr(sibling, "blob_id", None)
+            if blob_id:
+                expected = f"git-sha1:{blob_id}"
+        files.append((filename, int(sibling.size or 0), expected))
     return files
 
 
@@ -273,6 +417,7 @@ def download_file(
     cancel_event: threading.Event,
     generation: int,
     size: int = 0,
+    expected_hash: str = "",
 ) -> None:
     url = hf_hub_url(repo_id, filename)
     request = urllib.request.Request(url, headers={"User-Agent": "Voxa-whisper/1.0"})
@@ -294,6 +439,8 @@ def download_file(
         actual = part.stat().st_size
         if size > 0 and actual != size:
             raise RuntimeError(f"Downloaded {filename} is {actual} bytes, expected {size}.")
+        if expected_hash and not matches_expected(part, expected_hash):
+            raise RuntimeError(f"Downloaded {filename} failed its integrity check ({expected_hash.split(':', 1)[0]} mismatch).")
         os.replace(part, destination)
     except BaseException:
         try:
@@ -316,24 +463,37 @@ def cleanup_partial_downloads() -> None:
 def download_model_files(
     model: str,
     repo_id: str,
-    files: list[tuple[str, int]],
+    files: list[tuple[str, ...]],
     cancel_event: threading.Event,
     generation: int,
 ) -> str:
     target = model_directory(model)
     target.mkdir(parents=True, exist_ok=True)
-    for filename, size in files:
+    verified: dict[str, dict[str, Any]] = {}
+    for entry in files:
+        filename = str(entry[0])
+        size = int(entry[1]) if len(entry) > 1 else 0
+        expected_hash = str(entry[2]) if len(entry) > 2 else ""
         if cancel_event.is_set():
             raise DownloadCancelled()
         destination = target / Path(filename).name
+        reusable = False
         try:
             if destination.is_file() and (size <= 0 or destination.stat().st_size == size):
-                continue
+                reusable = not expected_hash or matches_expected(destination, expected_hash)
         except OSError:
-            pass
-        download_file(repo_id, filename, destination, cancel_event, generation, size)
+            reusable = False
+        if not reusable:
+            download_file(repo_id, filename, destination, cancel_event, generation, size, expected_hash)
+        stat = destination.stat()
+        verified[destination.name] = {
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+            "hash": expected_hash,
+        }
     if not model_snapshot_ready(str(target)):
         raise RuntimeError(f"The downloaded Whisper model at {target} is incomplete.")
+    write_manifest(target, verified)
     return str(target)
 
 
@@ -368,7 +528,7 @@ async def download_model(
         raise DownloadCancelled()
     if not files:
         raise RuntimeError(f"No downloadable files were found for the {model} model.")
-    total = sum(size for _filename, size in files) or expected
+    total = sum(int(entry[1] or 0) for entry in files) or expected
     downloaded = completed_bytes(target)
     set_download(
         application,
@@ -545,7 +705,10 @@ async def switch_model_task(
 
 
 def request_switch(application: FastAPI, model: str) -> dict[str, Any]:
-    if not os.path.isdir(model) and model not in MODEL_SPECS:
+    if os.path.isdir(model):
+        if not is_allowed_local_model_dir(model):
+            raise ValueError("Only Whisper models downloaded by Voxa can be loaded.")
+    elif model not in MODEL_SPECS:
         raise ValueError(f"Unknown Whisper model '{model}'.")
     current_task = getattr(application.state, "switch_task", None)
     current_switch = getattr(application.state, "switch", {}) or {}
@@ -731,7 +894,7 @@ def health_payload(application: FastAPI) -> dict[str, Any]:
         "device_fallback": application.state.device_fallback,
         "pid": SERVER_PID,
         "launch_id": LAUNCH_ID,
-        "cache_dir": application.state.config.get("cache_dir", ""),
+        "cache_dir": os.path.basename(str(application.state.config.get("cache_dir", "")).rstrip("\\/")),
         "message": message,
         "switching": state["switching"],
         "switch_status": state["switch_status"],
@@ -789,6 +952,17 @@ app.state.config = {
     ),
     "cache_dir": CACHE_DIR,
 }
+
+
+@app.middleware("http")
+async def require_token(request: Request, call_next):
+    # /health stays open so a new Voxa launch can discover and stop a stale
+    # sidecar; every model and transcription endpoint needs the per-launch token.
+    if SERVER_TOKEN and request.url.path != "/health":
+        supplied = request.headers.get("x-voxa-token", "")
+        if not hmac.compare_digest(supplied.encode("utf-8"), SERVER_TOKEN.encode("utf-8")):
+            return JSONResponse({"detail": "Unauthorized."}, status_code=401)
+    return await call_next(request)
 
 
 @app.get("/health")

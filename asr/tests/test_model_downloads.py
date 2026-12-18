@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -7,6 +8,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from asr.errors import CancellationError, ModelDownloadError
@@ -216,6 +218,114 @@ class ModelStoreTests(unittest.TestCase):
         self.assertIsNone(_percent(0, 0))
         self.assertEqual(_percent(5, 10), 50)
         self.assertEqual(_percent(20, 10), 100)
+
+    def test_list_files_includes_expected_hashes(self) -> None:
+        siblings = [
+            SimpleNamespace(rfilename="config.json", size=5, blob_id="abc", lfs=SimpleNamespace(sha256="deadbeef")),
+            SimpleNamespace(rfilename="tokenizer.json", size=3, blob_id="cafebabe", lfs=None),
+            SimpleNamespace(rfilename="README.md", size=1, blob_id="ignored", lfs=None),
+        ]
+        api = mock.Mock()
+        api.model_info.return_value = SimpleNamespace(siblings=siblings)
+        with tempfile.TemporaryDirectory() as directory, mock.patch("huggingface_hub.HfApi", return_value=api):
+            store = ModelStore(directory)
+            files = store._list_files("example/demo")
+        self.assertEqual(files, [
+            ("config.json", 5, "sha256:deadbeef"),
+            ("tokenizer.json", 3, "git-sha1:cafebabe"),
+        ])
+
+    def test_credentials_download_with_matching_hash(self) -> None:
+        class FakeResponse:
+            def __init__(self, chunks):
+                self._chunks = iter(chunks)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, _size):
+                return next(self._chunks, b"")
+
+        payload = b"aaabbbb"
+        expected = "sha256:" + hashlib.sha256(payload).hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            store = ModelStore(directory)
+            destination = Path(directory) / "model.bin"
+            with mock.patch("huggingface_hub.hf_hub_url", return_value="http://example.invalid/model.bin"), \
+                 mock.patch("asr.model_downloads.urllib.request.urlopen", return_value=FakeResponse([payload])):
+                store._fetch_file("example/demo", "model.bin", destination, len(payload), None, expected_hash=expected)
+            self.assertEqual(destination.read_bytes(), payload)
+
+    def test_fetch_file_rejects_hash_mismatch_and_leaves_no_file(self) -> None:
+        class FakeResponse:
+            def __init__(self, chunks):
+                self._chunks = iter(chunks)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, _size):
+                return next(self._chunks, b"")
+
+        expected = "sha256:" + "0" * 64
+        with tempfile.TemporaryDirectory() as directory:
+            store = ModelStore(directory)
+            destination = Path(directory) / "model.bin"
+            with mock.patch("huggingface_hub.hf_hub_url", return_value="http://example.invalid/model.bin"), \
+                 mock.patch("asr.model_downloads.urllib.request.urlopen", return_value=FakeResponse([b"EVIL"])), \
+                 mock.patch("asr.model_downloads.time.sleep"):
+                with self.assertRaises(ModelDownloadError):
+                    store._fetch_file("example/demo", "model.bin", destination, 4, None, expected_hash=expected)
+            self.assertFalse(destination.exists())
+            self.assertEqual(list(Path(directory).glob("*.part")), [])
+
+    def test_size_matched_cache_file_is_replaced_when_hash_differs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = temp_root(directory)
+            target = root / "models" / "demo-model"
+            target.mkdir(parents=True)
+            (target / "model.bin").write_bytes(b"stale")
+            expected = "sha256:" + hashlib.sha256(b"valid").hexdigest()
+            store = ModelStore(str(root))
+
+            def fake_fetch(_repo, _name, destination, _size, _cancel, on_progress=None, expected_hash=""):
+                Path(destination).write_bytes(b"valid")
+
+            only_weights = spec(required_files=("model.bin",), required_weight_prefixes=("model.bin",))
+            with mock.patch.object(store, "_list_files", return_value=[("model.bin", 5, expected)]), \
+                 mock.patch("asr.model_downloads._free_bytes", return_value=10**9), \
+                 mock.patch.object(store, "_fetch_file", side_effect=fake_fetch) as fetch:
+                store._download(only_weights, None)
+            fetch.assert_called_once()
+            self.assertEqual((target / "model.bin").read_bytes(), b"valid")
+
+    def test_manifest_rejects_tampered_cached_file(self) -> None:
+        from asr.model_downloads import _manifest_ok, _write_manifest
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = temp_root(directory)
+            target = root / "models" / "demo-model"
+            target.mkdir(parents=True)
+            (target / "config.json").write_text("{}", encoding="utf-8")
+            (target / "model.bin").write_bytes(b"valid")
+            store = ModelStore(str(root))
+            store_ready = spec(required_files=("config.json", "model.bin"), required_weight_prefixes=("model.bin",))
+            self.assertEqual(store.existing_path(store_ready), target)
+            _write_manifest(target, {
+                "config.json": {
+                    "size": (target / "config.json").stat().st_size,
+                    "mtime_ns": (target / "config.json").stat().st_mtime_ns,
+                },
+                "model.bin": {"size": 5, "mtime_ns": 1},
+            })
+            self.assertFalse(_manifest_ok(target))
+            self.assertIsNone(store.existing_path(store_ready))
 
 
 if __name__ == "__main__":

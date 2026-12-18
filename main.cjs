@@ -24,7 +24,8 @@ const { createRecorderManager } = require('./lib/recorder.cjs');
 const { createOverlay } = require('./lib/overlay.cjs');
 const { createHotkeys, isValidHotkey } = require('./lib/hotkeys.cjs');
 const voiceMode = require('./lib/voice-mode.cjs');
-const cuaMcp = require('./lib/cua-mcp.cjs');
+const desktopMcp = require('./lib/agent-desktop-mcp.cjs');
+const browserModule = require('./lib/browser.cjs');
 const mediaSmtc = require('./lib/media-smtc.cjs');
 const ttsText = require('./lib/tts-text.cjs');
 const {
@@ -44,16 +45,21 @@ const SELF_TEST = process.argv.includes('--selftest-worker') || Boolean(process.
 const RECORDER_PARTITION = 'persist:voxa-recorder';
 const WHISPER_PORT = LIMITS.WHISPER_PORT;
 let whisperPort = WHISPER_PORT;
-// These built-ins overlap cua-driver. They stay available as a fallback when
-// the driver cannot start, but are rejected while cua tools are attached so a
-// desktop task cannot silently bypass target inspection, confirmation, and the
-// driving state.
-const CUA_REPLACED_BUILTINS = new Map([
-  ['open_app', 'cua_launch_app'],
-  ['close_app', 'cua_kill_app'],
-  ['type_text', 'cua_type_text'],
-  ['press_keys', 'cua_press_key']
+// These built-ins overlap agent-desktop. They stay available as a fallback
+// when the driver cannot start, but are rejected while desktop tools are
+// attached so a desktop task cannot silently bypass snapshot refs,
+// confirmation, and the driving state.
+const DESKTOP_REPLACED_BUILTINS = new Map([
+  ['open_app', 'desktop_launch'],
+  ['close_app', 'desktop_close_app'],
+  ['type_text', 'desktop_type'],
+  ['press_keys', 'desktop_press']
 ]);
+
+// Voxa's own browser window. It has its own persistent profile and is driven
+// only by the browser_* tools and the open_url / web_search built-ins.
+const voxaBrowser = browserModule.createBrowser({ logger });
+const activeDesktopClients = new Set();
 
 function portAvailable(port) {
   return new Promise((resolve) => {
@@ -218,6 +224,16 @@ function providerNeedsKey(provider) {
   return provider !== 'local' && provider !== 'freellmapi';
 }
 
+// FreeLLMAPI's key is optional for keyless instances, but modern builds send
+// the unified key on every /v1 call — forward it whenever one is saved or typed.
+function providerUsesKey(provider) {
+  return provider !== 'local';
+}
+
+function providerKeyFor(provider) {
+  return providerUsesKey(provider) ? secrets[provider] || '' : '';
+}
+
 function isCloudProvider(provider) {
   return Boolean(provider && provider !== 'none' && provider !== 'local' && provider !== 'freellmapi');
 }
@@ -239,8 +255,8 @@ async function loadProviderModels(provider, config = {}, force = false) {
   if (!url) throw new Error(store.BASE_URL_ERROR);
   base.url = url;
   if (config?.model) base.model = String(config.model).trim().slice(0, 200);
-  const typedKey = providerNeedsKey(provider) ? String(config?.apiKey || '').trim() : '';
-  const key = typedKey || (providerNeedsKey(provider) ? secrets[provider] : '');
+  const typedKey = providerUsesKey(provider) ? String(config?.apiKey || '').trim() : '';
+  const key = typedKey || providerKeyFor(provider);
   if (providerNeedsKey(provider) && !key) throw new Error(`Add an API key for ${provider} first.`);
   const cacheKey = `${provider}|${url}`;
   const cached = modelListCache.get(cacheKey);
@@ -1514,7 +1530,7 @@ async function healthChecks() {
   const localConfig = settings.providers.local;
   const providerName = settings.chatProvider;
   const providerConfig = settings.providers[providerName] || localConfig;
-  const providerKey = providerNeedsKey(providerName) ? secrets[providerName] || '' : '';
+  const providerKey = providerKeyFor(providerName);
   const ollamaInstalled = Boolean(services.ollamaExecutable());
   const [ollamaResult, whisperResult, remoteChatResult, asrResult] = await Promise.all([
     (async () => {
@@ -2040,10 +2056,7 @@ async function beginTurn(mode, origin = 'hotkey') {
     openedApp: null,
     transcript: '',
     toolsExecuted: false,
-    cuaRequested: false,
-    cuaPids: new Set(),
-    cuaWindows: new Set(),
-    cuaWindowsByPid: new Map(),
+    desktopRequested: false,
     liveSpeech: false,
     approvalCount: 0,
     approvalDecisions: new Map(),
@@ -2329,7 +2342,7 @@ async function sendChat(payload) {
     rejectChat(`Unknown chat provider: ${providerName}`, rawText);
     return;
   }
-  const key = providerNeedsKey(providerName) ? secrets[providerName] : '';
+  const key = providerKeyFor(providerName);
   if (providerNeedsKey(providerName) && !key) {
     rejectChat(`Add an API key for ${providerName} in the dashboard.`, rawText);
     return;
@@ -2453,7 +2466,7 @@ function toolSchemas() {
   });
 }
 
-function systemPrompt(target, { cua = false } = {}) {
+function systemPrompt(target, { desktop = false, browser = false } = {}) {
   const allApps = apps.discoverApps();
   const appNames = allApps.slice(0, LIMITS.MAX_PROMPT_APPS).map((item) => item.name);
   const installed = appNames.length
@@ -2470,19 +2483,22 @@ function systemPrompt(target, { cua = false } = {}) {
     'Answer ordinary questions directly in one to three short sentences.',
     'Use tools when the user asks you to perform an action on their computer.',
     'Never claim an action succeeded unless a tool result says it did.',
-    'After web_search, do not claim you found, read, or summarized results; say you opened the search in the browser and ask the user to look at it.',
+    'After web_search, say you opened the search in Voxa Browser and summarize only what the returned page snapshot shows; never invent results.',
     'Routine actions may run without a prompt based on the saved permission mode; sensitive actions still require approval.',
-    'Use close_app to close an app by name; never use press_keys or Alt+F4 to close an app. Pass the app name. Set force only when the user says "force close" or "kill".',
-    ...(cua ? [
-      'Desktop tools whose names start with cua_ control real Windows apps through cua-driver. Whenever a request needs an app, window, field, menu, or exact UI action, use the cua_ tools for every step instead of the built-in open_app, type_text, press_keys, click, or close_app tools. The built-in open_app, close_app, type_text, and press_keys tools are rejected while cua tools are attached.',
-      'Follow this order for an app task: (1) cua_launch_app or cua_list_windows, (2) cua_get_window_state with that exact pid and window_id, (3) act with tokens from that read, (4) read the window again to verify. A read only gathers context; do not stop after cua_list_windows or cua_get_window_state. Keep calling tools until the requested action is done and verified.',
-      'Never call cua_type_text or cua_set_value before cua_get_window_state. Pass the document or field element_token exactly as returned; the token already identifies the window and you should also pass its pid and window_id when known.',
-      'Modern Notepad and other WinUI apps need an element_token for text entry. If a result says the target is missing, read the window and retry with a token instead of typing into whatever has focus. If an app is already open with a document the user did not ask you to change, call cua_launch_app to open a fresh window instead of typing into the existing document.',
-      'For a save shortcut, call cua_press_key with key "s", modifiers ["ctrl"], the same pid and window_id, and delivery_mode "foreground". Background delivery can silently drop modifiers and type the bare key. Use scope "desktop" only for a global shortcut. Do not use a keys array with cua_press_key.',
-      'If a Save as dialog appears, call cua_list_windows and cua_get_window_state for the dialog window, then click its Save button with delivery_mode "foreground". Background clicks on standard dialogs can report success without doing anything. Check that the document is no longer marked modified before saying it was saved.',
-      'Use cua_bring_to_front only when an app must be visible, and include window_id when a pid owns several windows. Prefer background delivery and let the driver report when foreground input is required.',
-      'After changing an app, verify the result with a fresh cua_get_window_state or cua_verify_state before saying it worked. Never claim success from an isError, denied, or error result.',
-      'Do not use cua_kill_app, Alt+F4, or destructive keyboard shortcuts unless the user explicitly asked to close or delete something. Voxa asks the user out loud before destructive actions.'
+    'Use close_app (or desktop_close_app) to close an app by name; never use press_keys or Alt+F4 to close an app. Pass the app name. Set force only when the user says "force close" or "kill".',
+    ...(desktop ? [
+      'Desktop tools whose names start with desktop_ control real Windows apps through agent-desktop. Whenever a request needs an app, window, field, menu, or exact UI action, use the desktop_ tools for every step instead of the built-in open_app, type_text, press_keys, click, or close_app tools. The built-in open_app, close_app, type_text, and press_keys tools are rejected while desktop tools are attached.',
+      'Follow this order for an app task: (1) desktop_list_windows (or desktop_list_apps), (2) desktop_snapshot with that app name or window_id, (3) act with a ref_id from that snapshot, (4) take a fresh desktop_snapshot to verify. A read only gathers context; do not stop after desktop_list_windows or desktop_snapshot. Keep calling tools until the requested action is done and verified.',
+      'Snapshot refs look like @s8f3k2p9:e1 and are qualified. Pass ref_id exactly as returned from the latest snapshot. Refs go stale whenever the UI changes; if a call says the ref is stale or unknown, take a fresh desktop_snapshot and retry with the new ref_id.',
+      'Use desktop_type with ref_id and text to enter text into a field, desktop_set_value to replace an input value, desktop_press with a combo such as "ctrl+s" or "return" to send keys, and desktop_select to choose a dropdown option. When an app owns several windows, pass window_id on the call.',
+      'If a Save as dialog appears, call desktop_list_windows and desktop_snapshot for the dialog window, click its Save button using a fresh ref, then snapshot the document again to confirm it is no longer marked modified before saying it was saved.',
+      'After changing an app, verify the result with a fresh desktop_snapshot, desktop_get, or desktop_is before saying it worked. Never claim success from an isError, denied, or error result.',
+      'Do not call desktop_close_app, Alt+F4, or destructive keyboard shortcuts unless the user explicitly asked to close or delete something. Voxa asks the user out loud before destructive actions.'
+    ] : []),
+    ...(browser ? [
+      'Browser tools whose names start with browser_ drive Voxa\'s own browser window, a separate browser from the one the user normally uses. Use them to open pages, read them, click links or buttons, fill fields, and submit forms.',
+      'Call browser_open with an https URL (http is allowed only for localhost). It returns the page title, interactive elements labelled with refs like e1, e2, and the visible page text. Refs are reassigned on every read, so call browser_read after any change. Use browser_click with a ref, browser_type with a ref and text (set submit true to submit the form), browser_press for a single key, browser_scroll to move the page, browser_history to go back or forward, and browser_close when finished.',
+      'Only state what the page snapshot actually shows. If a page asks for credentials, payment, or two-factor codes, do not enter them; ask the user to take over in Voxa Browser.'
     ] : []),
     'If the user denies approval, accept it and do not retry the same action.',
     'Do not end with generic questions such as "Anything else?".',
@@ -2592,11 +2608,11 @@ async function prepareTool(turn, name, args, providerName) {
   if (name === 'open_url') {
     const url = desktop.validUrl(args.url);
     return {
-      title: 'Open this website?',
+      title: 'Open this website in Voxa Browser?',
       detail: url,
       run: async () => {
-        await desktop.openUrl(url);
-        return `Opened ${url}.`;
+        const snapshot = await voxaBrowser.open(url);
+        return `Opened ${url} in Voxa Browser.\n${browserModule.formatSnapshot(snapshot)}`;
       }
     };
   }
@@ -2648,11 +2664,11 @@ async function prepareTool(turn, name, args, providerName) {
     if (!query) throw new Error('No search query was provided.');
     if (query.length > 500) throw new Error('The search query is too long.');
     return {
-      title: 'Search Google?',
+      title: 'Search Google in Voxa Browser?',
       detail: query,
       run: async () => {
-        await desktop.webSearch(query);
-        return `Opened a Google search for '${query}' in the browser. I cannot read the results.`;
+        const snapshot = await voxaBrowser.search(query);
+        return `Opened a Google search for '${query}' in Voxa Browser.\n${browserModule.formatSnapshot(snapshot)}`;
       }
     };
   }
@@ -2791,12 +2807,12 @@ async function executeTool(turn, call, providerName = settings.chatProvider) {
   }
 }
 
-function parseCuaArguments(rawArguments) {
+function parseDesktopArguments(rawArguments) {
   let args;
   if (rawArguments === undefined || rawArguments === null || rawArguments === '') {
     args = {};
   } else if (typeof rawArguments === 'string') {
-    if (rawArguments.length > LIMITS.CUA_MAX_ARGUMENT_CHARS) throw new Error('The model sent desktop arguments that are too large.');
+    if (rawArguments.length > LIMITS.DESKTOP_MAX_ARGUMENT_CHARS) throw new Error('The model sent desktop arguments that are too large.');
     try {
       args = JSON.parse(rawArguments);
     } catch {
@@ -2811,29 +2827,48 @@ function parseCuaArguments(rawArguments) {
   return args;
 }
 
-function cuaStatusMessage(name, args) {
-  switch (name) {
-    case 'launch_app': return `Opening ${args?.name || args?.path || 'the app'}…`;
-    case 'kill_app': return 'Closing the app…';
-    case 'list_apps': return 'Looking at installed apps…';
+function desktopStatusMessage(base, args) {
+  switch (base) {
+    case 'launch': return `Opening ${args?.app || 'the app'}…`;
+    case 'close_app': return 'Closing the app…';
+    case 'list_apps': return 'Looking at running apps…';
     case 'list_windows': return 'Looking at open windows…';
-    case 'get_window_state': return 'Reading the window…';
-    case 'verify_state': return 'Checking the window…';
-    case 'bring_to_front': return 'Bringing the app forward…';
-    case 'click': return 'Clicking…';
-    case 'type_text': return 'Typing…';
-    case 'press_key':
-    case 'hotkey': return 'Pressing keys…';
-    case 'set_value': return 'Filling the field…';
+    case 'snapshot': return 'Reading the window…';
+    case 'find': return 'Searching the window…';
+    case 'click':
+    case 'double_click':
+    case 'right_click': return 'Clicking…';
+    case 'type': return 'Typing…';
+    case 'press': return 'Pressing keys…';
+    case 'set_value':
+    case 'clear': return 'Filling the field…';
+    case 'select':
+    case 'toggle':
+    case 'check':
+    case 'uncheck': return 'Changing the control…';
     case 'scroll': return 'Scrolling…';
-    case 'drag': return 'Dragging…';
+    case 'wait': return 'Waiting for the window…';
     default: return 'Using the desktop…';
   }
 }
 
-function cuaConfirmationDetail(reason) {
+function desktopConfirmationDetail(reason) {
   const action = reason?.detail || 'make a destructive change';
   return `Voxa will ${action}. This can discard work and cannot be undone.`;
+}
+
+function browserStatusMessage(name) {
+  switch (name) {
+    case 'browser_open': return 'Opening the page…';
+    case 'browser_read': return 'Reading the page…';
+    case 'browser_click': return 'Clicking on the page…';
+    case 'browser_type': return 'Filling the field…';
+    case 'browser_press': return 'Pressing a key…';
+    case 'browser_scroll': return 'Scrolling the page…';
+    case 'browser_history': return 'Moving through history…';
+    case 'browser_close': return 'Closing Voxa Browser…';
+    default: return 'Working in Voxa Browser…';
+  }
 }
 
 function delay(ms) {
@@ -2870,13 +2905,13 @@ function recordVoiceConfirmation(turn) {
     // dictation, so waiting for a release gesture would strand the turn.
     pending.stopTimer = setTimeout(() => {
       if (voiceConfirmation === pending) recorderManager.stop(session.id);
-    }, LIMITS.CUA_CONFIRM_RECORD_MS);
+    }, LIMITS.CONFIRM_RECORD_MS);
     pending.timeoutTimer = setTimeout(() => {
       if (voiceConfirmation !== pending) return;
       voiceConfirmation = null;
       recorderManager.cancel(session.id, 'confirmation timeout');
       reject(new Error('No spoken answer was captured.'));
-    }, LIMITS.CUA_CONFIRM_TIMEOUT_MS);
+    }, LIMITS.CONFIRM_TIMEOUT_MS);
   });
 }
 
@@ -2888,15 +2923,15 @@ async function askVoiceConfirmation(turn, reason, toolName) {
     return askApproval(turn, {
       tool: toolName,
       title: 'Allow this destructive action?',
-      detail: cuaConfirmationDetail(reason)
+      detail: desktopConfirmationDetail(reason)
     });
   }
-  for (let attempt = 1; attempt <= LIMITS.CUA_CONFIRM_ATTEMPTS; attempt += 1) {
+  for (let attempt = 1; attempt <= LIMITS.CONFIRM_ATTEMPTS; attempt += 1) {
     if (!turnAlive(turn)) throw Object.assign(new Error('Cancelled.'), { cancelled: true });
     const prompt = attempt === 1
       ? `Voxa will ${reason.detail}. Say yes to confirm, or no to cancel.`
       : 'Please say yes to confirm, or no to cancel.';
-    logger.info('cua', `Spoken confirmation ${attempt}/${LIMITS.CUA_CONFIRM_ATTEMPTS}: ${reason.kind}`);
+    logger.info('confirm', `Spoken confirmation ${attempt}/${LIMITS.CONFIRM_ATTEMPTS}: ${reason.kind}`);
     const spoke = await speakReply(turn, prompt, { force: true });
     if (spoke) await delay(speechEstimateMs(prompt));
     overlay.setState({
@@ -2911,13 +2946,13 @@ async function askVoiceConfirmation(turn, reason, toolName) {
     try {
       capture = await recordVoiceConfirmation(turn);
     } catch (error) {
-      logger.warn('cua', `Confirmation recording failed: ${cleanError(error)}`);
+      logger.warn('confirm', `Confirmation recording failed: ${cleanError(error)}`);
       break;
     }
     if (!turnAlive(turn)) throw Object.assign(new Error('Cancelled.'), { cancelled: true });
     const audio = toBuffer(capture.audio);
     if (!audio.length || Number(capture.rms) < LIMITS.SILENCE_RMS) {
-      logger.info('cua', 'Confirmation recording was empty or silent.');
+      logger.info('confirm', 'Confirmation recording was empty or silent.');
       continue;
     }
     let transcript;
@@ -2925,11 +2960,11 @@ async function askVoiceConfirmation(turn, reason, toolName) {
       transcript = await transcribeAudio(audio, capture.mime, turn.controller.signal);
     } catch (error) {
       if (turn.controller.signal.aborted) throw Object.assign(new Error('Cancelled.'), { cancelled: true });
-      logger.warn('cua', `Confirmation transcription failed: ${cleanError(error)}`);
+      logger.warn('confirm', `Confirmation transcription failed: ${cleanError(error)}`);
       break;
     }
     const decision = voiceMode.parseVoiceConfirmation(transcript);
-    logger.info('cua', `Confirmation heard "${transcript.slice(0, 120)}" -> ${decision === null ? 'unclear' : decision ? 'yes' : 'no'}`);
+    logger.info('confirm', `Confirmation heard "${transcript.slice(0, 120)}" -> ${decision === null ? 'unclear' : decision ? 'yes' : 'no'}`);
     if (decision === true) {
       overlay.setState({ status: 'thinking', message: 'Confirmed. Working on it…', approval: null });
       return true;
@@ -2945,124 +2980,92 @@ async function askVoiceConfirmation(turn, reason, toolName) {
   return false;
 }
 
-function isSaveShortcut(base, args) {
-  return base === 'press_key'
-    && String(args?.key).toLowerCase() === 's'
-    && Array.isArray(args?.modifiers)
-    && args.modifiers.map((modifier) => String(modifier).toLowerCase()).includes('ctrl');
-}
-
-async function verifySaveResult(client, args, signal) {
-  const pid = Number(args?.pid) || 0;
-  const windowId = Number(args?.window_id) || 0;
-  if (!pid) return '';
-  const lines = [];
-  try {
-    const list = await client.callTool('cua_list_windows', { pid }, { signal });
-    if (list.ok) {
-      const pattern = /^\s*-\s+.*?"([^"]*)"\s+\[window_id:\s*(\d+)\]/gm;
-      let match;
-      while ((match = pattern.exec(list.text || ''))) {
-        if (/^save( as)?$/i.test(match[1].trim())) {
-          lines.push(`A "${match[1].trim()}" dialog is open (window_id ${match[2]}). The file is not saved yet. Call cua_get_window_state for that dialog, then click its Save button with delivery_mode "foreground".`);
-          break;
-        }
-      }
-    }
-  } catch {}
-  if (!lines.length && windowId) {
-    try {
-      const state = await client.callTool('cua_get_window_state', {
-        pid,
-        window_id: windowId,
-        include_screenshot: false,
-        max_elements: 40
-      }, { signal });
-      if (state.ok) {
-        const modified = /^- Window "\*/m.test(state.text || '') || /TabItem "[^"]*Modified\./i.test(state.text || '');
-        if (modified) lines.push('The document is still marked modified, so the save did not complete. Read the window again and finish the save before answering.');
-        else lines.push('The document is no longer marked modified, so the save completed.');
-      }
-    } catch {}
-  }
-  return lines.length ? `\nVerification: ${lines.join(' ')}` : '';
-}
-
-async function executeCuaTool(turn, call, providerName, client) {
+async function executeBrowserTool(turn, call) {
   const name = call?.function?.name || '';
-  if (!cuaMcp.isCuaToolName(name)) return { ok: false, error: 'That desktop action is unavailable.' };
+  if (!browserModule.isBrowserToolName(name)) return { ok: false, error: 'That browser action is unavailable.' };
   if (!turnAlive(turn)) return { ok: false, error: 'Turn cancelled.' };
-  if (!client) return { ok: false, error: 'The desktop driver is unavailable right now.' };
-  const base = cuaMcp.cuaBaseName(name);
   let args;
   try {
-    args = parseCuaArguments(call?.function?.arguments);
+    args = browserModule.prepareArguments(name, parseDesktopArguments(call?.function?.arguments));
   } catch (error) {
     return { ok: false, error: cleanError(error) };
-  }
-  // A pid that owns several windows is ambiguous: cua may reject the call, or
-  // worse, deliver a bare key into the focused document. Resolve the window
-  // when this turn has seen exactly one for the app, and otherwise ask the
-  // model for the window_id it already read.
-  const knownWindows = Number(args?.pid) > 0 ? turn.cuaWindowsByPid?.get(String(args.pid)) : null;
-  if (base === 'press_key' && knownWindows && !Number(args?.window_id) && args?.scope !== 'desktop') {
-    if (knownWindows.size === 1) {
-      args.window_id = [...knownWindows][0];
-    } else if (knownWindows.size > 1) {
-      return {
-        ok: false,
-        error: `cua_press_key needs a window_id because that app has ${knownWindows.size} windows. Use one of: ${[...knownWindows].join(', ')}.`
-      };
-    }
-  }
-  if ((base === 'type_text' || base === 'set_value') && knownWindows?.size === 1
-    && !Number(args?.window_id) && !args?.element_token) {
-    args.window_id = [...knownWindows][0];
-  }
-  // Background delivery can drop a modifier and type the bare key into the
-  // document, so shortcuts always take the explicit foreground path.
-  if (base === 'press_key' && Array.isArray(args?.modifiers) && args.modifiers.length > 0
-    && args?.scope !== 'desktop') {
-    args.delivery_mode = 'foreground';
-  }
-  // Standard Windows dialogs ignore posted clicks and still report success.
-  // A window-scoped click is therefore delivered with foreground input; the
-  // driver restores the previous foreground window afterwards.
-  if (base === 'click' && args?.scope !== 'desktop') {
-    args.delivery_mode = 'foreground';
   }
   const argsSummary = summarizeToolArgs(name, args);
   const fingerprint = permissions.actionFingerprint(name, JSON.stringify(args));
   const executed = turn.executedActions || (turn.executedActions = new Set());
-  if (!cuaMcp.CUA_READ_ONLY_TOOLS.has(name) && executed.has(fingerprint)) {
+  if (name !== 'browser_read' && executed.has(fingerprint)) {
+    return { ok: false, duplicate: true, error: 'That browser action already ran in this turn, so it was not repeated.' };
+  }
+  const permission = permissions.resolvePermission(settings, name);
+  const fullAccess = settings.agentFullAccess === true;
+  if (fullAccess) {
+    logger.info('permission', `${name} allowed by full access.`);
+  } else if (permission.requiresApproval) {
+    const decisions = turn.approvalDecisions || (turn.approvalDecisions = new Map());
+    if (decisions.has(fingerprint)) {
+      if (!decisions.get(fingerprint)) return { ok: false, denied: true, error: 'The user denied this browser action.' };
+    } else {
+      const pending = turn.pendingApprovals || (turn.pendingApprovals = new Map());
+      let allowed;
+      if (pending.has(fingerprint)) {
+        allowed = await pending.get(fingerprint);
+      } else {
+        const decision = askApproval(turn, {
+          tool: name,
+          title: `Allow Voxa to ${name.replaceAll('_', ' ')}?`,
+          detail: argsSummary
+        });
+        pending.set(fingerprint, decision);
+        try {
+          allowed = await decision;
+        } finally {
+          pending.delete(fingerprint);
+        }
+        if (!turnAlive(turn)) return { ok: false, error: 'Turn cancelled.' };
+        decisions.set(fingerprint, allowed);
+      }
+      if (!allowed) return { ok: false, denied: true, error: 'The user denied this browser action.' };
+    }
+  } else {
+    logger.info('permission', `${name} allowed by ${permission.mode} permission mode.`);
+  }
+  if (!turnAlive(turn)) return { ok: false, error: 'Turn cancelled.' };
+  overlay.setState({ status: 'driving', message: browserStatusMessage(name), approval: null });
+  try {
+    const message = await voxaBrowser.execute(name, args);
+    executed.add(fingerprint);
+    logger.info('browser', `action=${name} args=${argsSummary} result=ok`);
+    return { ok: true, message: message || 'Done.' };
+  } catch (error) {
+    if (turn.controller.signal.aborted) return { ok: false, cancelled: true, error: 'Turn cancelled.' };
+    logger.warn('browser', `action=${name} args=${argsSummary} result=error error=${cleanError(error)}`);
+    return { ok: false, error: cleanError(error) };
+  } finally {
+    if (turnAlive(turn)) overlay.setState({ status: 'thinking', message: 'Thinking…', approval: null });
+  }
+}
+
+async function executeDesktopTool(turn, call, providerName, client) {
+  const name = call?.function?.name || '';
+  if (!desktopMcp.isDesktopToolName(name)) return { ok: false, error: 'That desktop action is unavailable.' };
+  if (!turnAlive(turn)) return { ok: false, error: 'Turn cancelled.' };
+  if (!client) return { ok: false, error: 'The desktop driver is unavailable right now.' };
+  const base = desktopMcp.desktopBaseName(name);
+  let args;
+  try {
+    args = parseDesktopArguments(call?.function?.arguments);
+  } catch (error) {
+    return { ok: false, error: cleanError(error) };
+  }
+  const argsSummary = summarizeToolArgs(name, args);
+  const fingerprint = permissions.actionFingerprint(name, JSON.stringify(args));
+  const executed = turn.executedActions || (turn.executedActions = new Set());
+  if (!desktopMcp.DESKTOP_READ_ONLY_TOOLS.has(name) && executed.has(fingerprint)) {
     return { ok: false, duplicate: true, error: 'That desktop action already ran in this turn, so it was not repeated.' };
   }
-
-  const hasTarget = Number(args?.pid) > 0 || Number(args?.window_id) > 0
-    || (typeof args?.element_token === 'string' && args.element_token.trim() !== '');
-  if ((base === 'type_text' || base === 'set_value') && !hasTarget && args?.scope !== 'desktop') {
-    if (!turn.cuaPids?.size && !turn.cuaWindows?.size) {
-      return {
-        ok: false,
-        error: 'No window has been inspected for this task. Call cua_list_windows, then cua_get_window_state for the exact window, and pass the document field element_token to cua_type_text.'
-      };
-    }
-    // A target was inspected earlier, so typing into the focused window is a
-    // deliberate request and goes through the spoken confirmation below.
-  }
-  if (base === 'press_key' && !hasTarget && args?.scope !== 'desktop') {
-    return {
-      ok: false,
-      error: 'cua_press_key needs pid and window_id, or scope "desktop" for a global shortcut. Read the window first with cua_get_window_state.'
-    };
-  }
-
-  const destructive = cuaMcp.destructiveCuaReason(base, args, {
-    pids: turn.cuaPids,
-    windows: turn.cuaWindows
-  });
+  const destructive = desktopMcp.destructiveDesktopReason(base, args);
   if (destructive) {
-    logger.info('cua', `Destructive action needs confirmation: ${base} (${destructive.kind})`);
+    logger.info('desktop', `Destructive action needs confirmation: ${base} (${destructive.kind})`);
     const allowed = await askVoiceConfirmation(turn, destructive, name);
     if (!turnAlive(turn)) return { ok: false, error: 'Turn cancelled.' };
     if (!allowed) return { ok: false, denied: true, error: 'The user denied this desktop action.' };
@@ -3100,53 +3103,27 @@ async function executeCuaTool(turn, call, providerName, client) {
       logger.info('permission', `${name} allowed by ${permission.mode} permission mode.`);
     }
   }
-
   if (!turnAlive(turn)) return { ok: false, error: 'Turn cancelled.' };
-  // The mascot only enters the driving state around a real driver call.
-  overlay.setState({ status: 'driving', message: cuaStatusMessage(base, args), approval: null });
+  overlay.setState({ status: 'driving', message: desktopStatusMessage(base, args), approval: null });
   try {
     const result = await client.callTool(name, args, { signal: turn.controller.signal });
     if (result.isError) {
-      logger.warn('cua', `action=${name} args=${argsSummary} result=error`);
+      logger.warn('desktop', `action=${name} args=${argsSummary} result=error`);
       return { ok: false, error: cleanError(result.text) || 'The desktop action failed.' };
     }
     executed.add(fingerprint);
-    const pids = turn.cuaPids || (turn.cuaPids = new Set());
-    const windows = turn.cuaWindows || (turn.cuaWindows = new Set());
-    const windowsByPid = turn.cuaWindowsByPid || (turn.cuaWindowsByPid = new Map());
-    for (const target of result.targets || []) {
-      if (target.pid) pids.add(target.pid);
-      if (target.windowId) {
-        windows.add(target.windowId);
-        if (target.pid) {
-          const key = String(target.pid);
-          const seen = windowsByPid.get(key) || new Set();
-          seen.add(target.windowId);
-          windowsByPid.set(key, seen);
-        }
-      }
-    }
     if (turnAlive(turn)) overlay.setState({ status: 'verifying', message: 'Checking the result…', approval: null });
-    logger.info('cua', `action=${name} args=${argsSummary} result=ok`);
+    logger.info('desktop', `action=${name} args=${argsSummary} result=ok`);
     let message = result.text || `Completed ${base.replaceAll('_', ' ')}.`;
-    const firstTarget = result.targets?.[0];
-    if (base === 'launch_app' && firstTarget?.pid) {
-      message += `\nNext step: call cua_get_window_state with pid ${firstTarget.pid}${firstTarget.windowId ? ` and window_id ${firstTarget.windowId}` : ''}. Pass a returned element_token to cua_type_text.`;
-    } else if (base === 'get_window_state' && Number(args?.pid) > 0 && Number(args?.window_id) > 0) {
-      message += `\nNext step: pass an element_token from this read to cua_type_text or cua_set_value. Supply pid ${args.pid} and window_id ${args.window_id} to cua_press_key when saving.`;
-    } else if (base === 'press_key' && String(args?.key).toLowerCase() === 's'
-      && Array.isArray(args?.modifiers) && args.modifiers.map((m) => String(m).toLowerCase()).includes('ctrl')) {
-      message += `\nNext step: if a Save as dialog opened, call cua_list_windows, read the dialog, click its Save button, then read the document again to confirm it is no longer modified.`;
-    } else if (base === 'type_text' && Number(args?.pid) > 0 && Number(args?.window_id) > 0) {
-      message += `\nNext step: verify the text with cua_get_window_state, then save with cua_press_key using key "s", modifiers ["ctrl"], delivery_mode "foreground", pid ${args.pid}, and window_id ${args.window_id}. If a Save as dialog appears, read its window and click Save.`;
-    }
-    if (isSaveShortcut(base, args)) {
-      message += await verifySaveResult(client, args, turn.controller.signal);
+    if (base === 'list_windows') {
+      message += '\nNext step: call desktop_snapshot with an app name or window_id from this list to read the window.';
+    } else if (base === 'snapshot') {
+      message += '\nNext step: pass a ref_id from this snapshot to desktop_click, desktop_type, desktop_set_value, or desktop_press, then take a fresh desktop_snapshot to verify.';
     }
     return { ok: true, message };
   } catch (error) {
     if (error.cancelled || turn.controller.signal.aborted) return { ok: false, cancelled: true, error: 'Turn cancelled.' };
-    logger.warn('cua', `action=${name} args=${argsSummary} result=error error=${cleanError(error)}`);
+    logger.warn('desktop', `action=${name} args=${argsSummary} result=error error=${cleanError(error)}`);
     return { ok: false, error: cleanError(error) };
   } finally {
     if (turnAlive(turn)) overlay.setState({ status: 'thinking', message: 'Thinking…', approval: null });
@@ -3166,11 +3143,11 @@ function recentVoiceHistory() {
 }
 
 async function runConversation(turn, transcript, providerName, target, { useTools = true } = {}) {
-  const key = providerNeedsKey(providerName) ? secrets[providerName] : '';
+  const key = providerKeyFor(providerName);
   if (providerNeedsKey(providerName) && !key) throw new Error(`Add an API key for ${providerName} in the dashboard.`);
   const conversationSettings = providerName === settings.chatProvider ? settings : { ...settings, chatProvider: providerName };
-  const useCua = Boolean(useTools && turn.cuaRequested);
-  const messages = [{ role: 'system', content: systemPrompt(target, { cua: useCua }) }];
+  const useDesktop = Boolean(useTools && turn.desktopRequested);
+  const messages = [{ role: 'system', content: systemPrompt(target, { desktop: useDesktop, browser: Boolean(useTools) }) }];
   if (!useTools) {
     messages[0].content += ' No tools are attached to this request. Answer conversationally and do not claim any action.';
   }
@@ -3179,24 +3156,29 @@ async function runConversation(turn, transcript, providerName, target, { useTool
     messages.push({ role: 'assistant', content: String(past.did) });
   }
   messages.push({ role: 'user', content: transcript });
-  let cuaClient = null;
-  let tools = useTools ? toolSchemas() : [];
-  if (useCua) {
-    cuaClient = cuaMcp.createCuaClient({ log: logger });
+  let desktopClient = null;
+  let desktopEnabled = false;
+  let tools = useTools ? toolSchemas().concat(voxaBrowser.definitions()) : [];
+  if (useDesktop) {
+    desktopClient = desktopMcp.createDesktopClient({ log: logger });
+    activeDesktopClients.add(desktopClient);
     try {
-      await cuaClient.start(turn.controller.signal);
-      const cuaTools = cuaClient.definitions();
-      tools = tools.concat(cuaTools);
-      logger.info('cua', `Attached ${cuaTools.length} desktop tools from ${cuaClient.source}.`);
+      await desktopClient.start(turn.controller.signal);
+      const desktopTools = desktopClient.definitions();
+      tools = tools.concat(desktopTools);
+      desktopEnabled = desktopTools.length > 0;
+      logger.info('desktop', `Attached ${desktopTools.length} desktop tools from ${desktopClient.source}.`);
     } catch (error) {
-      logger.warn('cua', `Desktop driver unavailable: ${cleanError(error)}`);
-      await cuaClient.close();
-      cuaClient = null;
+      logger.warn('desktop', `Desktop driver unavailable: ${cleanError(error)}`);
+      await desktopClient.close();
+      activeDesktopClients.delete(desktopClient);
+      desktopClient = null;
+    }
+    if (!desktopEnabled) {
       messages[0].content += ' The desktop driver is unavailable right now, so desktop actions cannot run. Answer without claiming any desktop action happened.';
     }
   }
-  const cuaEnabled = Boolean(cuaClient);
-  const timeoutMs = cuaEnabled ? LIMITS.CUA_AGENT_TIMEOUT_MS : LIMITS.AGENT_TIMEOUT_MS;
+  const timeoutMs = desktopEnabled ? LIMITS.DESKTOP_AGENT_TIMEOUT_MS : LIMITS.AGENT_TIMEOUT_MS;
   try {
     const result = await runAgentLoop({
       messages,
@@ -3208,71 +3190,76 @@ async function runConversation(turn, transcript, providerName, target, { useTool
         logger.error('turn', `The agent timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
         finishTurn(turn);
         overlay.show({
-        status: 'error',
-        mode: turn.mode,
-        message: 'The assistant took too long and was stopped. Try a shorter request.',
-        approval: null,
-        canCopy: false,
-        streaming: false
-      });
-      scheduleOverlayHide(6000);
-    },
-    maxRounds: cuaEnabled ? LIMITS.CUA_MAX_TOOL_ROUNDS : LIMITS.MAX_TOOL_ROUNDS,
-    maxToolCalls: cuaEnabled ? LIMITS.CUA_MAX_TOOL_CALLS : LIMITS.MAX_TOOL_CALLS,
-    maxConsecutiveFailures: LIMITS.MAX_CONSECUTIVE_TOOL_FAILURES,
-    timeoutMs,
-    maxToolResultChars: cuaEnabled ? LIMITS.CUA_MAX_TOOL_RESULT_CHARS : LIMITS.MAX_TOOL_TEXT_CHARS,
-    messageToText: (message) => {
-      const raw = services.messageText(message?.content);
-      return raw ? cleanReply(raw) : '';
-    },
-    callModel: async (conversation) => {
-      const speech = beginLiveSpeech(turn);
-      try {
-        let result;
-        if (speech) {
-          result = await services.chatStream(
-            conversationSettings,
-            key,
-            conversation,
-            turn.controller.signal,
-            (_full, delta) => speech.push(delta),
-            {
-              tools,
-              message: true,
-              onToolCall: () => speech.stop()
-            }
-          );
-        } else {
-          result = await services.chat(conversationSettings, key, conversation, tools, turn.controller.signal);
+          status: 'error',
+          mode: turn.mode,
+          message: 'The assistant took too long and was stopped. Try a shorter request.',
+          approval: null,
+          canCopy: false,
+          streaming: false
+        });
+        scheduleOverlayHide(6000);
+      },
+      maxRounds: desktopEnabled ? LIMITS.DESKTOP_MAX_TOOL_ROUNDS : LIMITS.MAX_TOOL_ROUNDS,
+      maxToolCalls: desktopEnabled ? LIMITS.DESKTOP_MAX_TOOL_CALLS : LIMITS.MAX_TOOL_CALLS,
+      maxConsecutiveFailures: LIMITS.MAX_CONSECUTIVE_TOOL_FAILURES,
+      timeoutMs,
+      maxToolResultChars: desktopEnabled ? LIMITS.DESKTOP_MAX_TOOL_RESULT_CHARS : LIMITS.MAX_TOOL_TEXT_CHARS,
+      messageToText: (message) => {
+        const raw = services.messageText(message?.content);
+        return raw ? cleanReply(raw) : '';
+      },
+      callModel: async (conversation) => {
+        const speech = beginLiveSpeech(turn);
+        try {
+          let result;
+          if (speech) {
+            result = await services.chatStream(
+              conversationSettings,
+              key,
+              conversation,
+              turn.controller.signal,
+              (_full, delta) => speech.push(delta),
+              {
+                tools,
+                message: true,
+                onToolCall: () => speech.stop()
+              }
+            );
+          } else {
+            result = await services.chat(conversationSettings, key, conversation, tools, turn.controller.signal);
+          }
+          if (result?.tool_calls?.length) speech?.stop();
+          else speech?.finish();
+          return result;
+        } catch (error) {
+          speech?.stop();
+          throw error;
         }
-        if (result?.tool_calls?.length) speech?.stop();
-        else speech?.finish();
-        return result;
-      } catch (error) {
-        speech?.stop();
-        throw error;
+      },
+      executeTool: async (call) => {
+        turn.toolsExecuted = true;
+        const name = call.function?.name || '';
+        const replacement = desktopEnabled ? DESKTOP_REPLACED_BUILTINS.get(name) : '';
+        const toolResult = replacement
+          ? {
+            ok: false,
+            error: `The built-in ${name} tool is unavailable while desktop tools are attached. Use ${replacement} for this step instead.`
+          }
+          : desktopMcp.isDesktopToolName(name)
+            ? await executeDesktopTool(turn, call, providerName, desktopClient)
+            : browserModule.isBrowserToolName(name)
+              ? await executeBrowserTool(turn, call)
+              : await executeTool(turn, call, providerName);
+        logger.info('tool result', `${name || 'unknown'}: ${toolResult.ok ? 'ok' : cleanError(toolResult.error)}`);
+        return toolResult;
       }
-    },
-    executeTool: async (call) => {
-      turn.toolsExecuted = true;
-      const name = call.function?.name || '';
-      const replacement = cuaEnabled ? CUA_REPLACED_BUILTINS.get(name) : '';
-      const toolResult = replacement
-        ? {
-          ok: false,
-          error: `The built-in ${name} tool is unavailable while desktop tools are attached. Use ${replacement} for this step instead.`
-        }
-        : cuaMcp.isCuaToolName(name)
-          ? await executeCuaTool(turn, call, providerName, cuaClient)
-          : await executeTool(turn, call, providerName);
-      logger.info('tool result', `${name || 'unknown'}: ${toolResult.ok ? 'ok' : cleanError(toolResult.error)}`);
-      return toolResult;
-    }
-  });
+    });
     return result.content;
   } finally {
-    if (cuaClient) await cuaClient.close();
+    if (desktopClient) {
+      activeDesktopClients.delete(desktopClient);
+      await desktopClient.close();
+    }
   }
 }
 
@@ -3286,11 +3273,11 @@ async function runAgent(turn, transcript) {
     ? { kind: 'task', task: true, reason: 'always mode' }
     : voiceMode.classifyVoiceCommand(transcript);
   turn.voiceCommandMode = commandMode;
-  turn.cuaRequested = classification.task === true;
+  turn.desktopRequested = classification.task === true;
   turn.classification = classification;
-  logger.info('voice mode', `mode=${commandMode} kind=${classification.kind} cua=${turn.cuaRequested ? 'on' : 'off'} reason=${classification.reason}`);
+  logger.info('voice mode', `mode=${commandMode} kind=${classification.kind} desktop=${turn.desktopRequested ? 'on' : 'off'} reason=${classification.reason}`);
   try {
-    return await runConversation(turn, transcript, provider, target, { useTools: turn.cuaRequested });
+    return await runConversation(turn, transcript, provider, target, { useTools: turn.desktopRequested });
   } catch (error) {
     if (error.cancelled || !turnAlive(turn)) throw error;
     const canFallback = !turn.toolsExecuted
@@ -3303,7 +3290,7 @@ async function runAgent(turn, transcript) {
     if (!canFallback) throw error;
     logger.warn('model', `${provider} failed; trying ${settings.fallbackProvider}: ${cleanError(error)}`);
     overlay.setState({ status: 'thinking', message: `Local model unavailable. Trying ${settings.fallbackProvider}…` });
-    return runConversation(turn, transcript, settings.fallbackProvider, target, { useTools: turn.cuaRequested });
+    return runConversation(turn, transcript, settings.fallbackProvider, target, { useTools: turn.desktopRequested });
   }
 }
 
@@ -3460,7 +3447,9 @@ async function chooseOmniReference() {
       { name: 'All files', extensions: ['*'] }
     ]
   });
-  return result.canceled ? '' : (result.filePaths?.[0] || '');
+  if (result.canceled) return '';
+  const selected = result.filePaths?.[0] || '';
+  return selected ? services.omnivoiceMod().importRefAudio(selected) : '';
 }
 
 async function runOmniSetup() {
@@ -4015,7 +4004,7 @@ function registerIpc() {
     if (!url) return { ok: false, message: store.BASE_URL_ERROR };
     base.url = url;
     if (config?.model) base.model = String(config.model).trim().slice(0, 200);
-    const key = providerNeedsKey(provider) ? String(apiKey || '').trim() || secrets[provider] || '' : '';
+    const key = providerUsesKey(provider) ? String(apiKey || '').trim() || secrets[provider] || '' : '';
     if (providerNeedsKey(provider) && !key) return { ok: false, message: `Add an API key for ${provider} first.` };
     try {
       const result = await services.checkHealth(provider, base, key, null, base.model);
@@ -4048,7 +4037,11 @@ function registerIpc() {
       return { ok: false, connected: false, message, url };
     }
   });
-  handle('provider:detect', () => services.detectFreeLlmApi());
+  handle('provider:detect', (apiKey = '') => {
+    const typed = typeof apiKey === 'string' ? apiKey.trim() : '';
+    const key = typed && typed.length <= 10000 && !/[\r\n]/.test(typed) ? typed : secrets.freellmapi || '';
+    return services.detectFreeLlmApiWithKey(key);
+  });
   handle('ollama:pull', async () => {
     if (ollamaPullRunning) throw new Error('An Ollama model download is already running.');
     const base = services.ollamaBase(settings.providers.local.url);
@@ -4519,6 +4512,9 @@ app.on('before-quit', () => {
   hotkeys?.stop();
   mediaController?.stop();
   mediaController = null;
+  for (const client of activeDesktopClients) client.close();
+  activeDesktopClients.clear();
+  browserModule.disposeBrowser(voxaBrowser);
   desktop.disposeFocusHelper();
   services.stopWhisper();
   services.stopKokoro();

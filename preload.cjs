@@ -167,7 +167,7 @@ contextBridge.exposeInMainWorld('voiceAgent', {
   asrCancel: () => invoke('asr:cancel'),
   asrUnload: () => invoke('asr:unload'),
   testProvider: (provider, config, apiKey) => invoke('provider:test', provider, config, apiKey),
-  detectProvider: () => invoke('provider:detect'),
+  detectProvider: (apiKey) => invoke('provider:detect', apiKey),
   health: () => invoke('health:check'),
   microphones: () => invoke('microphone:list'),
   microphoneMonitor: (enabled, deviceId) => invoke('microphone:monitor', enabled, deviceId),

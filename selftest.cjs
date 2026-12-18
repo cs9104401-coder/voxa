@@ -131,48 +131,67 @@ function checkToolSchema() {
 function checkVoiceCommandMode() {
   try {
     const voice = require('./lib/voice-mode.cjs');
-    const cua = require('./lib/cua-mcp.cjs');
+    const desktopMcp = require('./lib/agent-desktop-mcp.cjs');
+    const browserModule = require('./lib/browser.cjs');
     const { defaults } = require('./lib/constants.cjs');
     const weather = voice.classifyVoiceCommand("what's the weather");
     const notepad = voice.classifyVoiceCommand('open Notepad and type hello, then save it');
     const close = voice.classifyVoiceCommand('close Notepad');
     const joke = voice.classifyVoiceCommand('tell me a joke');
-    const schema = {
+    const typeSchema = {
       type: 'object',
       additionalProperties: false,
       properties: {
-        pid: { type: 'integer' },
+        ref_id: { type: 'string' },
         text: { type: 'string' },
         session: { type: 'string' }
       },
-      required: ['text']
+      required: ['ref_id', 'text']
     };
-    const prepared = cua.prepareArguments('type_text', { text: 'hello', session: 'stale', extra: true }, schema);
-    const windowDefaults = cua.prepareArguments('get_window_state', { pid: 1, window_id: 2 }, {
+    const prepared = desktopMcp.prepareArguments('desktop_type', { ref_id: '@s1:e2', text: 'hello', session: 'stale', extra: true }, typeSchema);
+    const snapshotSchema = {
       type: 'object',
       additionalProperties: false,
-      required: ['pid', 'window_id'],
       properties: {
-        pid: { type: 'integer' },
-        window_id: { type: 'integer' },
-        include_screenshot: { type: 'boolean' },
-        full_output: { type: 'boolean' },
-        tree_format: { type: 'string', enum: ['markdown', 'elements', 'both'] },
-        max_elements: { type: 'integer', minimum: 1 }
+        app: { type: 'string' },
+        max_depth: { type: 'integer', minimum: 1 },
+        compact: { type: 'boolean' },
+        surface: { type: 'string', enum: ['window', 'focused', 'menu'] }
       }
-    });
+    };
+    const snapshotArgs = desktopMcp.prepareArguments('desktop_snapshot', { app: 'Notepad', max_depth: 4, compact: true, surface: 'window' }, snapshotSchema);
+    let badEnum = false;
+    try {
+      desktopMcp.prepareArguments('desktop_snapshot', { surface: 'nonsense' }, snapshotSchema);
+    } catch {
+      badEnum = true;
+    }
     const destructive = [
-      ['kill app', cua.destructiveCuaReason('kill_app', { pid: 10 })],
-      ['alt f4', cua.destructiveCuaReason('hotkey', { keys: ['alt', 'f4'] })],
-      ['blind typing', cua.destructiveCuaReason('type_text', { text: 'hello' }, { pids: new Set(), windows: new Set() })],
-      ['unknown click', cua.destructiveCuaReason('click', { target: { kind: 'window', pid: 99 } }, { pids: new Set([1]), windows: new Set() })]
+      ['close app', desktopMcp.destructiveDesktopReason('close_app', { app: 'Notepad' })],
+      ['alt f4', desktopMcp.destructiveDesktopReason('press', { combo: 'alt+f4' })],
+      ['ctrl w', desktopMcp.destructiveDesktopReason('press', { combo: 'ctrl+w' })],
+      ['delete', desktopMcp.destructiveDesktopReason('press', { combo: 'shift+delete' })]
     ];
     const safe = [
-      ['ctrl s', cua.destructiveCuaReason('hotkey', { keys: ['ctrl', 's'] })],
-      ['known typing', cua.destructiveCuaReason('type_text', { text: 'hello', pid: 10 }, { pids: new Set([10]), windows: new Set() })],
-      ['token typing', cua.destructiveCuaReason('type_text', { text: 'hello', element_token: 's0000002a:11' }, { pids: new Set(), windows: new Set() })],
-      ['list windows', cua.destructiveCuaReason('list_windows', {})]
+      ['ctrl s', desktopMcp.destructiveDesktopReason('press', { combo: 'ctrl+s' })],
+      ['launch', desktopMcp.destructiveDesktopReason('launch', { app: 'Notepad' })],
+      ['snapshot', desktopMcp.destructiveDesktopReason('snapshot', {})],
+      ['list windows', desktopMcp.destructiveDesktopReason('list_windows', {})]
     ];
+    const snapshotText = browserModule.formatSnapshot({ ok: true, url: 'https://example.com/', title: 'Example', elements: [{ ref: 'e1', kind: 'link', name: 'More', href: 'https://example.com/more' }], text: 'Hello', scrollY: 0, scrollHeight: 100 });
+    const browserOpen = browserModule.prepareArguments('browser_open', { url: 'example.com', extra: true });
+    let badScheme = false;
+    try {
+      browserModule.normalizeBrowserUrl('file:///C:/Windows');
+    } catch {
+      badScheme = true;
+    }
+    let httpBlocked = false;
+    try {
+      browserModule.normalizeBrowserUrl('http://example.com');
+    } catch {
+      httpBlocked = true;
+    }
     const cases = [
       ['default is smart', defaults('Tester').voiceCommandMode === 'smart'],
       ['invalid mode falls back', voice.normalizeVoiceCommandMode('sometimes') === 'smart'],
@@ -184,9 +203,16 @@ function checkVoiceCommandMode() {
       ['yes parses', voice.parseVoiceConfirmation('Yes, go ahead') === true],
       ['no parses', voice.parseVoiceConfirmation('No, cancel that') === false],
       ['unclear parses null', voice.parseVoiceConfirmation('maybe later') === null],
-      ['cua names are namespaced', cua.isCuaToolName('cua_launch_app') && !cua.isCuaToolName('launch_app')],
-      ['session and unknown args stripped', !Object.hasOwn(prepared, 'session') && !Object.hasOwn(prepared, 'extra') && prepared.text === 'hello'],
-      ['window defaults applied', windowDefaults.include_screenshot === false && windowDefaults.tree_format === 'markdown' && windowDefaults.max_elements === 300],
+      ['desktop names are namespaced', desktopMcp.isDesktopToolName('desktop_launch') && !desktopMcp.isDesktopToolName('launch')],
+      ['unknown desktop tool rejected', !desktopMcp.isDesktopToolName('desktop_sandbox_exec')],
+      ['session and extra args stripped', prepared.ref_id === '@s1:e2' && prepared.text === 'hello' && !Object.hasOwn(prepared, 'session') && !Object.hasOwn(prepared, 'extra')],
+      ['snapshot args survive', snapshotArgs.app === 'Notepad' && snapshotArgs.max_depth === 4 && snapshotArgs.compact === true && snapshotArgs.surface === 'window'],
+      ['enum rejects bad value', badEnum],
+      ['combo keys parsed', desktopMcp.destructiveDesktopReason('press', { combo: 'Ctrl + W' }) !== null],
+      ['browser names are known', browserModule.isBrowserToolName('browser_open') && !browserModule.isBrowserToolName('browser_eval')],
+      ['browser open trims extra', browserOpen.url === 'example.com' && !Object.hasOwn(browserOpen, 'extra')],
+      ['browser https only', badScheme && httpBlocked && browserModule.normalizeBrowserUrl('http://localhost:3000/') === 'http://localhost:3000/'],
+      ['browser snapshot formats', snapshotText.includes('[e1] link "More"') && snapshotText.includes('https://example.com/more') && snapshotText.includes('Page text:\nHello')],
       ...destructive.map(([name, value]) => [name, Boolean(value)]),
       ...safe.map(([name, value]) => [name, value === null])
     ];
@@ -194,7 +220,7 @@ function checkVoiceCommandMode() {
     record(
       'Voice command routing',
       failures.length === 0,
-      failures.length ? `Failed: ${failures.join('; ')}` : `${cases.length} smart/always, confirmation, and desktop-safety cases passed.`
+      failures.length ? `Failed: ${failures.join('; ')}` : `${cases.length} smart/always, confirmation, desktop, and browser-safety cases passed.`
     );
   } catch (error) {
     record('Voice command routing', false, error.stack || error.message);

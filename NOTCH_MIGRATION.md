@@ -24,7 +24,7 @@ preload.cjs  window.voiceAgent  ──▶ renderer/overlay.js (glue, snapshot �
   notifications,feedPreview,download,media,panel,notchSize,notchScale,notchPosition,notchOffsetY,
   notchBehavior,notchCast,notchPalette,companionFollow`.
 - Statuses produced by main: `idle,listening,thinking,executing,verifying,approval,answer,driving,
-  error,done,chat,feed,media` (driving is the CUA turn, `main.cjs:3018`).
+  error,done,chat,feed,media` (driving is the desktop turn, `main.cjs:3018`).
 - Glue maps status → kit state (`viewFor`), owns chat state machine, markdown rendering, hit-rect
   batching, hover/pause/resume, hide acknowledgement, audio level (16 FFT bands), cursor.
 - Extras layer (`overlay-extras.js`, unchanged by this plan) owns: quick rail, quick settings sheet
@@ -62,7 +62,7 @@ preload.cjs  window.voiceAgent  ──▶ renderer/overlay.js (glue, snapshot �
 | Current behaviour | New component | Action |
 |---|---|---|
 | idle/listening/thinking/executing/verifying/approval/answer/speaking/happy/error/sleep/paused/chat | all present | keep |
-| `driving` (CUA) + distinct mascot pose | missing | **state-parity patch**: port `STATES.driving`, `LABEL.driving`, `MASCOT.driving`, `DEFAULT_SIZE.driving`, add to stop regex |
+| `driving` (desktop) + distinct mascot pose | missing | **state-parity patch**: port `STATES.driving`, `LABEL.driving`, `MASCOT.driving`, `DEFAULT_SIZE.driving`, add to stop regex |
 | status→state mapping, titles, defaults, `compactWhenCollapsed` | unchanged names | keep `viewFor` with driving added |
 | markdown rendering (`renderText`) | supported | keep renderer |
 | chat history/streaming/cancel/preview | same API | keep glue functions as-is |

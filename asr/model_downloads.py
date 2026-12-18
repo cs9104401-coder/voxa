@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -43,6 +45,81 @@ DENIED_PREFIXES = (
     ".eval_results/",
 )
 DENIED_NAMES = {"README.md", "LICENSE", ".gitattributes", "training_args.bin", "model.sig"}
+MANIFEST_NAME = ".voxa-verified.json"
+
+
+def _hash_file(path: Path, algorithm: str) -> str:
+    digest = hashlib.new(algorithm)
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(CHUNK_BYTES)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _matches_expected(path: Path, expected: str) -> bool:
+    if not expected:
+        return True
+    algorithm, _, wanted = expected.partition(":")
+    if algorithm not in {"sha256", "git-sha1"} or not wanted:
+        return False
+    try:
+        if algorithm == "sha256":
+            actual = _hash_file(path, "sha256")
+        else:
+            size = path.stat().st_size
+            digest = hashlib.sha1(f"blob {size}\0".encode("ascii"))
+            with path.open("rb") as handle:
+                while True:
+                    chunk = handle.read(CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+            actual = digest.hexdigest()
+        return hmac.compare_digest(actual, wanted.lower())
+    except OSError:
+        return False
+
+
+def _manifest_ok(path: Path) -> bool:
+    manifest = path / MANIFEST_NAME
+    if not manifest.is_file():
+        # Caches created before integrity manifests existed stay readable.
+        return True
+    try:
+        entries = json.loads(manifest.read_text(encoding="utf-8")).get("files")
+        if not isinstance(entries, dict):
+            return False
+        for name, record in entries.items():
+            if not isinstance(name, str) or "/" in name or "\\" in name or name in {"", ".", ".."}:
+                return False
+            if not isinstance(record, dict):
+                return False
+            item = path / name
+            stat = item.stat()
+            if stat.st_size != int(record.get("size", -1)):
+                return False
+            if stat.st_mtime_ns != int(record.get("mtime_ns", -1)):
+                return False
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _write_manifest(path: Path, entries: dict[str, dict[str, Any]]) -> None:
+    manifest = path / MANIFEST_NAME
+    temporary = manifest.with_name(f"{MANIFEST_NAME}.tmp")
+    try:
+        temporary.write_text(json.dumps({"files": entries}, indent=2), encoding="utf-8")
+        os.replace(temporary, manifest)
+    except OSError as exc:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        LOGGER.warning("Could not write model integrity manifest in %s: %s", path, exc)
 
 
 @dataclass
@@ -216,12 +293,12 @@ class ModelStore:
                             return False
                 except (OSError, ValueError):
                     return False
-                return True
+                return _manifest_ok(path)
 
             for prefix in spec.required_weight_prefixes:
                 for item in path.glob(prefix):
                     if item.is_file() and item.stat().st_size > 0:
-                        return True
+                        return _manifest_ok(path)
             return False
         except OSError:
             return False
@@ -241,16 +318,27 @@ class ModelStore:
             except Exception:
                 LOGGER.debug("Download progress callback failed", exc_info=True)
 
-    def _list_files(self, repo_id: str) -> list[tuple[str, int]]:
+    def _list_files(self, repo_id: str) -> list[tuple[str, int, str]]:
         from huggingface_hub import HfApi
 
         token = os.getenv("HF_TOKEN", "").strip() or None
         info = HfApi(token=token).model_info(repo_id, files_metadata=True)
-        files: list[tuple[str, int]] = []
+        files: list[tuple[str, int, str]] = []
         for sibling in info.siblings or []:
             name = _safe_relative(str(sibling.rfilename))
-            if name:
-                files.append((name, int(sibling.size or 0)))
+            if not name:
+                continue
+            expected = ""
+            lfs = getattr(sibling, "lfs", None)
+            if lfs is not None:
+                sha = lfs.get("sha256") if isinstance(lfs, dict) else getattr(lfs, "sha256", None)
+                if sha:
+                    expected = f"sha256:{sha}"
+            if not expected:
+                blob_id = getattr(sibling, "blob_id", None)
+                if blob_id:
+                    expected = f"git-sha1:{blob_id}"
+            files.append((name, int(sibling.size or 0), expected))
         if not files:
             raise ModelDownloadError(f"No supported model files were found in {repo_id}.")
         return files
@@ -280,7 +368,7 @@ class ModelStore:
             message = f"Could not read the official model manifest for {spec.repo_id}: {exc}"
             self._set(status="error", error=message)
             raise ModelDownloadError(message) from exc
-        total = sum(size for _name, size in files) or spec.approx_size_bytes
+        total = sum(int(entry[1] or 0) for entry in files if len(entry) > 1) or spec.approx_size_bytes
         free = _free_bytes(target)
         if total and free and total > free:
             message = f"Not enough disk space for {spec.label}: {total} bytes required, {free} available."
@@ -331,42 +419,63 @@ class ModelStore:
                     stalled=stalled,
                 )
 
-        for name, size in files:
+        verified: dict[str, dict[str, Any]] = {}
+        for entry in files:
             if cancel_event is not None and cancel_event.is_set():
                 self._set(status="canceled", error="The model download was canceled.", speed_bps=0, stalled=False)
                 raise CancellationError("The model download was canceled.")
+            name = str(entry[0])
+            size = int(entry[1] or 0) if len(entry) > 1 else 0
+            expected = str(entry[2]) if len(entry) > 2 else ""
             destination = target / name
             destination.parent.mkdir(parents=True, exist_ok=True)
+            reusable = False
             try:
                 if destination.is_file() and (size <= 0 or destination.stat().st_size == size):
-                    continue
+                    reusable = not expected or _matches_expected(destination, expected)
             except OSError:
-                pass
-            self._set(current_file=name)
-            # Report progress inside the file as well as after it. Without this
-            # a single multi-gigabyte shard would sit at 0% until completion.
-            file_base = _completed(target)
-            last_bytes = file_base
-            last_at = time.monotonic()
-            last_progress = last_at
-            speed = 0.0
-            stalled = False
+                reusable = False
+            if not reusable:
+                self._set(current_file=name)
+                # Report progress inside the file as well as after it. Without this
+                # a single multi-gigabyte shard would sit at 0% until completion.
+                file_base = _completed(target)
+                last_bytes = file_base
+                last_at = time.monotonic()
+                last_progress = last_at
+                speed = 0.0
+                stalled = False
 
-            def on_chunk(written: int, base: int = file_base) -> None:
-                report(base + written)
+                def on_chunk(written: int, base: int = file_base) -> None:
+                    report(base + written)
 
-            try:
-                self._fetch_file(spec.repo_id, name, destination, size, cancel_event, on_progress=on_chunk)
-            except CancellationError:
-                self._set(status="canceled", error="The model download was canceled.", speed_bps=0, stalled=False)
-                raise
-            except ModelDownloadError as exc:
-                # The transfer can fail after the store entered "downloading".
-                # Publish a terminal snapshot so progress never keeps claiming
-                # that bytes are still arriving.
-                self._set(status="error", error=exc.message, speed_bps=0, stalled=False)
-                raise
-            report(_completed(target), force=True)
+                try:
+                    self._fetch_file(
+                        spec.repo_id,
+                        name,
+                        destination,
+                        size,
+                        cancel_event,
+                        on_progress=on_chunk,
+                        expected_hash=expected,
+                    )
+                except CancellationError:
+                    self._set(status="canceled", error="The model download was canceled.", speed_bps=0, stalled=False)
+                    raise
+                except ModelDownloadError as exc:
+                    # The transfer can fail after the store entered "downloading".
+                    # Publish a terminal snapshot so progress never keeps claiming
+                    # that bytes are still arriving.
+                    self._set(status="error", error=exc.message, speed_bps=0, stalled=False)
+                    raise
+                report(_completed(target), force=True)
+            stat = destination.stat()
+            verified[name] = {
+                "size": stat.st_size,
+                "mtime_ns": stat.st_mtime_ns,
+                "hash": expected,
+            }
+        _write_manifest(target, verified)
         if not self._ready(target, spec):
             message = f"The downloaded files for {spec.label} are incomplete in {target}."
             self._set(status="error", error=message)
@@ -393,6 +502,7 @@ class ModelStore:
         size: int,
         cancel_event: threading.Event | None,
         on_progress: Callable[[int], None] | None = None,
+        expected_hash: str = "",
     ) -> None:
         from huggingface_hub import hf_hub_url
 
@@ -428,6 +538,8 @@ class ModelStore:
                     raise ModelDownloadError(
                         f"Downloaded {filename} is {part.stat().st_size} bytes, expected {size}."
                     )
+                if expected_hash and not _matches_expected(part, expected_hash):
+                    raise ModelDownloadError(f"Downloaded {filename} failed its integrity check.")
                 os.replace(part, destination)
                 return
             except CancellationError:

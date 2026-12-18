@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import io
 import logging
 import os
@@ -30,10 +31,14 @@ from typing import Any, Optional
 import numpy as np
 import soundfile as sf
 import torch
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import Response
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 import uvicorn
+
+SERVER_TOKEN = os.getenv("VOXA_OMNIVOICE_TOKEN", "").strip()
+_REF_DIR_ENV = os.getenv("VOXA_OMNIVOICE_REF_DIR", "").strip()
+REFERENCE_DIR = Path(_REF_DIR_ENV).expanduser().resolve() if _REF_DIR_ENV else None
 
 MAX_TEXT_CHARS = 1200
 MAX_REF_TEXT_CHARS = 2000
@@ -114,7 +119,6 @@ def _state_snapshot() -> dict[str, Any]:
             "device": STATE.device,
             "dtype": STATE.dtype,
             "sample_rate": STATE.sample_rate,
-            "model_path": STATE.model_path,
             "cuda_available": STATE.cuda_available,
             "cuda_device_name": STATE.cuda_device_name,
             "vram_total_mb": STATE.vram_total_mb,
@@ -229,6 +233,8 @@ def _resolve_ref_audio(value: Optional[str]) -> Optional[Path]:
         path = path.resolve(strict=True)
     except OSError as error:
         raise HTTPException(status_code=400, detail=f"Reference audio not found: {error}") from error
+    if REFERENCE_DIR is None or not path.is_relative_to(REFERENCE_DIR):
+        raise HTTPException(status_code=403, detail="Reference audio must be chosen inside Voxa's reference audio folder.")
     if not path.is_file():
         raise HTTPException(status_code=400, detail="Reference audio is not a file.")
     if path.suffix.lower() not in AUDIO_SUFFIXES:
@@ -329,6 +335,16 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="OmniVoice local TTS", version="1.0.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def require_token(request: Request, call_next):
+    # /health stays open so a new Voxa launch can find and stop a stale server.
+    if SERVER_TOKEN and request.url.path != "/health":
+        supplied = request.headers.get("x-voxa-token", "")
+        if not hmac.compare_digest(supplied.encode("utf-8"), SERVER_TOKEN.encode("utf-8")):
+            return JSONResponse({"detail": "Unauthorized."}, status_code=401)
+    return await call_next(request)
 
 
 @app.get("/health")

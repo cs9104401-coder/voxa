@@ -1,12 +1,89 @@
-/* Window shell only. The notch, mascot, and pill styling live untouched in notch.css. */
+/* Window shell + "Command Dark" tokens for the overlay (notch, pill, extras).
+   Raycast system via getdesign.md: near-black surfaces, 1px hairlines, white
+   pill primary, saturated accents only for status. Fonts: Inter + ss03. */
 :root {
-  --spring: cubic-bezier(.2, .9, .25, 1.12);
+  /* ---- Motion -------------------------------------------------------------- */
+  --spring: cubic-bezier(.22, 1, .36, 1);
   --spring-bounce: cubic-bezier(.34, 1.56, .64, 1);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
-  --ember: #ff6b2c;
-  --vx-accent: #ff6b2c;
+  --vx-ease: cubic-bezier(.22, 1, .36, 1);
   --vx-sx: 1;
   --vx-sy: 1;
+
+  /* ---- Surface ladder ------------------------------------------------------- */
+  --vx-stage: #07080a;
+  --vx-shell: #0d0d0d;
+  --vx-rail: #0d0d0d;
+  --vx-card: #101111;
+  --vx-card-hover: #121212;
+  --vx-raised: #101111;
+  --vx-raised-hover: #18191a;
+  --vx-pop: #0d0d0d;
+  --vx-well: #101111;
+  --vx-white: #ffffff;
+  --vx-black: #000000;
+
+  /* ---- Neutral glow (no colour halo in Command Dark) ----------------------- */
+  --vx-glow: 255, 255, 255;
+  --vx-glow-strong: rgba(var(--vx-glow), .26);
+  --vx-glow-soft: rgba(var(--vx-glow), .08);
+
+  /* ---- Hairlines ------------------------------------------------------------ */
+  --vx-paper-rgb: 255, 255, 255;
+  --vx-shadow-rgb: 0, 0, 0;
+  --vx-line-soft: rgba(255, 255, 255, .08);
+  --vx-line: #242728;
+  --vx-line-strong: rgba(255, 255, 255, .16);
+  --vx-line-accent: rgba(255, 255, 255, .26);
+  --vx-wash-1: rgba(255, 255, 255, .035);
+  --vx-wash-2: rgba(255, 255, 255, .06);
+  --vx-wash-3: rgba(255, 255, 255, .09);
+
+  /* ---- Ink ------------------------------------------------------------------ */
+  --vx-text: #f4f4f6;
+  --vx-text-soft: #cdcdcd;
+  --vx-text-muted: #9c9c9d;
+  --vx-text-faint: #8f9092;
+  --vx-on-bright: #000000;
+  --vx-on-accent-soft: #f4f4f6;
+  --vx-paper-warm: #07080a;
+
+  /* ---- Action: white pill --------------------------------------------------- */
+  --vx-accent: #ffffff;
+  --vx-accent-bright: #e8e8e8;
+  --vx-accent-deep: #d4d4d5;
+  --vx-accent-text: #f4f4f6;
+  --vx-accent-soft: rgba(255, 255, 255, .10);
+
+  /* ---- Status accents (dots, badges, media) -------------------------------- */
+  --vx-good: #59d499;
+  --vx-good-ink: #7fe0b4;
+  --vx-good-soft: rgba(89, 212, 153, .14);
+  --vx-bad: #ff6161;
+  --vx-bad-ink: #ff8a8a;
+  --vx-bad-soft: rgba(255, 97, 97, .14);
+  --vx-warn: #ffc533;
+  --vx-warn-soft: rgba(255, 197, 51, .14);
+  --vx-info: #57c1ff;
+  --vx-info-ink: #8fd3ff;
+  --vx-info-soft: rgba(87, 193, 255, .14);
+  --vx-lime: #ffc533;
+  --vx-outline: #ffffff;
+
+  /* ---- Type ----------------------------------------------------------------- */
+  --vx-font-display: "Inter", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --vx-font-body: "Inter", "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --vx-font-mono: "Fragment Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  /* ---- Floating-layer shadows only ------------------------------------------ */
+  --vx-shadow-float: 0 12px 32px rgba(var(--vx-shadow-rgb), .55);
+  --vx-shadow-pop: 0 18px 44px rgba(var(--vx-shadow-rgb), .6);
+  --vx-shadow-ember: none;
+  --vx-inset-hi: inset 0 1px 0 rgba(var(--vx-paper-rgb), .05);
+
+  /* ---- Legacy kit aliases --------------------------------------------------- */
+  --ember: var(--vx-accent);
+  --vx-media: var(--vx-info);
 }
 
 html,
@@ -16,8 +93,11 @@ body {
   margin: 0;
   overflow: hidden;
   background: transparent;
-  color: #f4ede6;
-  font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--vx-text);
+  font: 14px/1.45 var(--vx-font-body);
+  font-feature-settings: "calt", "kern", "liga", "ss03";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 #notch {

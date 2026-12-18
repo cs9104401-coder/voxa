@@ -193,6 +193,18 @@ function providerNeedsKey(name) {
   return name !== 'local' && name !== FREELLMAPI_PROVIDER;
 }
 
+// FreeLLMAPI accepts a unified key optionally at the app level, but current
+// builds require it on /v1; send it whenever one is saved or typed.
+function providerUsesKey(name) {
+  return name !== 'local';
+}
+
+function providerKeyPlaceholder(name, keySaved) {
+  if (keySaved) return 'Saved securely · enter to replace';
+  if (name === FREELLMAPI_PROVIDER) return 'Paste unified key (or leave blank if keyless)';
+  return providerNeedsKey(name) ? 'Required' : 'Not needed for this provider';
+}
+
 function isCloudProvider(name) {
   return Boolean(name && name !== 'none' && !['local', FREELLMAPI_PROVIDER].includes(name));
 }
@@ -592,7 +604,6 @@ function updateTtsEngineCards({ probe = false } = {}) {
     const active = card.dataset.ttsEngine === engine;
     card.classList.toggle('is-active', active);
     card.setAttribute('aria-checked', active ? 'true' : 'false');
-    card.tabIndex = active ? 0 : -1;
   }
   const voice = document.getElementById('ttsVoice');
   if (voice) voice.disabled = engine !== 'kokoro';
@@ -897,8 +908,7 @@ function updateAsrControls() {
   const saved = savedAsrEngine();
   const isWhisper = selected === 'whisper';
   const unsaved = selected !== saved;
-  const optionalFields = $('#asrOptionalFields');
-  if (optionalFields) optionalFields.hidden = isWhisper;
+  for (const field of $$('.asr-optional-field')) field.hidden = isWhisper;
   for (const field of $$('.whisper-only-field')) field.hidden = !isWhisper;
   const note = $('#asrEngineNote');
   if (note) note.textContent = engine.deviceHint || '';
@@ -1166,27 +1176,25 @@ function gallery() {
   if (!data.gallery) return '';
   const samples = [
     ['idle', 'Idle', ''],
-    ['listening', 'Listening', 'Listening · release to ask'],
-    ['thinking', 'Thinking', 'Thinking…'],
-    ['executing', 'Executing', 'Opening Notepad…'],
-    ['driving', 'Driving', 'Typing into Notepad…'],
-    ['verifying', 'Verifying', 'Checking the result…'],
+    ['listening', 'Listening', 'Listening — release to ask'],
+    ['thinking', 'Thinking', 'Thinking.'],
+    ['executing', 'Executing', 'Opening Notepad.'],
+    ['driving', 'Driving', 'Typing into Notepad.'],
+    ['verifying', 'Verifying', 'Checking the result.'],
     ['answer', 'Answer', 'Here is a sample answer from Voxa. The island grows to fit the card, and the height follows the text as it streams in.'],
     ['chat', 'Chat', ''],
     ['approval', 'Approval', 'Allow this sample action? Nothing will run.'],
     ['error', 'Error', 'A sample microphone or service error.'],
     ['done', 'Done', 'Done.'],
-    ['media', 'Media', 'Sample now-playing pill — real transport controls, sample metadata.'],
+    ['media', 'Media', 'Sample now-playing pill - real transport controls, sample metadata.'],
     ['feed', 'Feed', 'Sample Voxa event alerts with dismiss controls.']
   ];
   const style = settings.overlayStyle === 'notch' ? 'notch' : 'island';
-  return `<div class="gallery-banner"><span><b>Gallery preview</b> · Check every island state without starting a turn.</span></div>
-  <div class="card gallery-control">
-    <b>Overlay playground</b>
+  return `<div class="card gallery-control">
     <div class="gallery-row"><span class="gallery-label">States</span>${samples.map(([status, label, detail]) => `<button class="button" data-preview-status="${status}" data-preview-detail="${esc(detail)}">${label}</button>`).join('')}</div>
     <div class="gallery-row"><span class="gallery-label">Sequence</span><button class="button primary" data-action="play-sequence">${gallerySequenceRunning ? 'Restart sequence' : 'Play full sequence'}</button><button class="button" data-gallery-slow aria-pressed="${gallerySlowMotion}">Slow motion · 0.25x</button><button class="button" data-gallery-loop aria-pressed="${galleryLoop}">Loop</button></div>
     <div class="gallery-row"><span class="gallery-label">Style</span><button class="button ${style === 'island' ? 'is-active' : ''}" data-gallery-style="island" aria-pressed="${style === 'island'}">Island</button><button class="button ${style === 'notch' ? 'is-active' : ''}" data-gallery-style="notch" aria-pressed="${style === 'notch'}">Notch</button></div>
-    <p class="gallery-hint">The sequence plays appear, listening, thinking, streamed answer, chat preview, approval, the media pill, the alert feed, done, and disappear. Slow motion also affects the island springs. The answer preview shows Pip speaking when spoken replies are on; done previews success.</p>
+    <p class="gallery-hint">The sequence plays appear, listening, thinking, streamed answer, chat, approval, media, feed, done and disappear. Slow motion also slows the island springs.</p>
   </div>`;
 }
 
@@ -1242,16 +1250,22 @@ function dashboard() {
   const tips = [
     ['Dictation', 'Hold your dictation shortcut, speak, and release to type.'],
     ['Agent', 'Ask for help, then approve any desktop action in the notch.'],
-    ['Memory', 'Say “remember that…” to save a short note for later.'],
+    ['Memory', 'Say "remember that." to save a short note for later.'],
     ['Privacy', 'Transcripts and history stay in your local Voxa data folder.']
   ];
-  return `${gallery()}${heading('', 'Your voice workspace is ready when you are.', true)}
+  const styleLabel = settings.overlayStyle === 'notch' ? 'Notch' : 'Island';
+  const dictationOn = settings.dictationEnabled !== false;
+  const agentOn = settings.agentEnabled !== false;
+  const historyOn = settings.historyEnabled !== false;
+  const hotkeyCaps = (hotkey) => String(hotkey || '').split('+').filter(Boolean).map((key) => `<span class="keycap">${esc(key)}</span>`).join('');
+  const modelLabel = config.model || 'No model selected';
+  return `${heading('', 'Your voice workspace is ready when you are.', true)}
   <section class="hero-card">
     <div class="hero-copy">
       <div class="hero-chips">
         ${healthChip('healthOllama', serviceStatus(health.ollama, 'Ollama'))}
         ${healthChip('healthWhisper', speechChipStatus())}
-        <span class="chip"><b>${esc(providerLabel(provider))}</b>${esc(config.model || 'No model selected')}</span>
+        <span class="chip"><b>${esc(providerLabel(provider))}</b>${esc(modelLabel)}</span>
       </div>
       <h1 class="hero-title">${esc(greeting)}, ${esc(name)}.</h1>
       <p class="hero-sub">Hold a shortcut, speak, and the island transcribes. Dictation types into any focused field, Agent answers with approved desktop actions, and voice and history stay local.</p>
@@ -1261,7 +1275,32 @@ function dashboard() {
         <button class="button ghost" data-action="health">Check services</button>
       </div>
     </div>
-    <span class="hero-art" aria-hidden="true"><span class="hero-mark"><svg viewBox="0 0 32 32"><path d="M5 17h5l3-8 6 15 3-7h5"/></svg></span></span>
+    <aside class="hero-side" aria-label="Status summary">
+      <div class="palette-search">${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5.5-1.5L21 21')}<span>Voice workspace</span><span class="palette-hint"><span class="keycap">${esc(styleLabel)}</span></span></div>
+      <div class="palette-rows">
+        <div class="palette-row is-active">
+          <span class="palette-tile">${icon('M9 3h6v10H9zM6 11a6 6 0 0 0 12 0M12 17v3')}</span>
+          <div class="summary-cell"><b>Dictation</b><small>${dictationOn ? 'Ready to type on release' : 'Turned off'}</small></div>
+          <span class="palette-hint">${hotkeyCaps(settings.dictationHotkey || 'Ctrl+Q')}</span>
+        </div>
+        <div class="palette-row">
+          <span class="palette-tile">${icon('M12 3v3m0 12v3M4 8h4m8 0h4M4 16h4m8 0h4M9 12a3 3 0 1 1 6 0 3 3 0 0 1-6 0')}</span>
+          <div class="summary-cell"><b>Agent</b><small>${agentOn ? 'Ready for approved actions' : 'Turned off'}</small></div>
+          <span class="palette-hint">${hotkeyCaps(settings.agentHotkey || 'Alt+Q')}</span>
+        </div>
+        <div class="palette-row">
+          <span class="palette-tile">${icon('M4 5h16v15H4zM8 3v4m8-4v4M4 10h16')}</span>
+          <div class="summary-cell"><b>History</b><small>${historyOn ? 'Saving turns on this device' : 'Paused'}</small></div>
+          <span class="badge ${historyOn ? 'good' : ''}">${historyOn ? 'On' : 'Off'}</span>
+        </div>
+        <div class="palette-row">
+          <span class="palette-tile">${icon('M4 20V5m0 15h16M8 16l4-5 3 2 5-7')}</span>
+          <div class="summary-cell"><b>Saved turns</b><small>${turns.length ? 'Recent activity on Insights' : 'No turns saved yet'}</small></div>
+          <span class="badge info">${turns.length}</span>
+        </div>
+      </div>
+      <div class="palette-foot"><span class="palette-dot"></span><small>Local-first · nothing leaves this device</small></div>
+    </aside>
   </section>
   <div class="section-head"><h2>Voice modes</h2><p>Two ways to wake Voxa up.</p></div>
   <div class="mode-grid">
@@ -1275,13 +1314,14 @@ function dashboard() {
     ${whisperProgressRow()}
     <div class="row"><span class="row-icon">${icon('M9 3h6v12H9zM5 11a7 7 0 0 0 14 0')}</span><div class="row-main"><b>Voice replies</b><small>Read agent answers aloud</small></div><div class="row-side">${toggle('spokenReplies', settings.spokenReplies !== false, 'Voice replies', 'spokenReplies')}</div></div>
   </div>
+  <div class="section-head"><h2>Recent turns</h2><button class="button" data-page-link="insights">Open Insights</button></div>
+  <div class="card rows-card">${recentTurns.length ? recentTurns.map((turn) => `<div class="row"><span class="row-icon">${icon('M12 7v5l3 2m9-2A9 9 0 1 1 3 12a9 9 0 0 1 18 0Z')}</span><div class="row-main"><b>${esc(turn.said)}</b><small>${esc(turn.did)}</small></div><small>${new Date(turn.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') : '<div class="empty">No saved turns yet. Dictate or ask with the island and they will appear here.</div>'}</div>
   <div class="section-head"><h2>Privacy</h2><p>Decide what Voxa keeps on this device.</p></div>
   <div class="card">
     <div class="row-side" style="justify-content:space-between;align-items:flex-start"><div class="row-main"><b>Save turn history</b><small class="card-note">When off, new dictation, agent, and chat turns stay out of history and logs.</small></div>${toggle('historyEnabled', settings.historyEnabled !== false, 'Save turn history', 'historyEnabled')}</div>
     <div class="row-side" style="justify-content:space-between;margin-top:12px"><span class="card-note">Clear all data removes saved turns, chat, memory, activity logs, and downloaded voice models from this device.</span><button class="button danger" data-action="clear-all-data">Clear all data</button></div>
   </div>
-  <div class="section-head"><h2>Recent turns</h2><button class="button" data-page-link="insights">Open Insights</button></div>
-  <div class="card rows-card">${recentTurns.length ? recentTurns.map((turn) => `<div class="row"><span class="row-icon">${icon('M12 7v5l3 2m9-2A9 9 0 1 1 3 12a9 9 0 0 1 18 0Z')}</span><div class="row-main"><b>${esc(turn.said)}</b><small>${esc(turn.did)}</small></div><small>${new Date(turn.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') : '<div class="empty">No saved turns yet. Dictate or ask with the island and they will appear here.</div>'}</div>
+  ${data.gallery ? `<div class="section-head"><h2>Overlay playground</h2><p>Preview every island state without starting a turn.</p></div>${gallery()}` : ''}
   <div class="section-head tips-head"><div><h2>Tips</h2><p>Small ideas to get started.</p></div><div class="carousel-controls"><button class="icon-button" data-carousel="-1" aria-label="Previous tips">‹</button><button class="icon-button" data-carousel="1" aria-label="Next tips">›</button></div></div>
   <div class="carousel" id="tips">${tips.map(([title, copy], index) => `<article class="tip-card"><span class="badge">${index + 1} / ${tips.length}</span><h3>${esc(title)}</h3><p>${esc(copy)}</p></article>`).join('')}</div>`;
 }
@@ -1320,123 +1360,386 @@ function historyPage() {
   </div>`;
 }
 
+function infoTipIcon() {
+  return '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.4v3.2"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg>';
+}
+
+/* Static caveats ride on data-tip; dynamic notes render in .info-bubble so
+   updateAsrControls/updateWhisperModelControls can keep writing textContent. */
+function infoTip(label, tip) {
+  return `<button type="button" class="info-tip" aria-label="${esc(label)}" data-tip="${esc(tip)}">${infoTipIcon()}</button>`;
+}
+
+function infoTipNote(label, content) {
+  return `<button type="button" class="info-tip" aria-label="${esc(label)}"><span class="info-bubble">${content}</span>${infoTipIcon()}</button>`;
+}
+
 function dictation() {
   const microphones = settings._microphones || [];
   const selected = settings.microphoneId || '';
   const selectedModel = settings.whisperModel || 'small';
   const preset = Object.hasOwn(WHISPER_PRESETS, settings.performancePreset) ? settings.performancePreset : 'custom';
   const presetInfo = WHISPER_PRESETS[preset];
+  const isWhisperSaved = savedAsrEngine() === 'whisper';
+  const hiddenForWhisper = isWhisperSaved ? '' : 'hidden';
+  const hiddenForOptional = isWhisperSaved ? 'hidden' : '';
+  const refreshIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
   return `${heading('Dictation', 'Set up how Voxa listens and types.')}
   <div class="page-stack">
-    <article class="card"><h2 class="card-title">Dictation shortcut</h2><p class="card-note">Hold the shortcut to record. Releasing it sends the transcript. Ctrl+Space may conflict with Windows input switching.</p><div class="row-side"><button class="button" data-edit-hotkey="dictation">Edit · ${esc(settings.dictationHotkey || 'Ctrl+Q')}</button>${toggle('page-dictationEnabled', settings.dictationEnabled !== false, 'Enable dictation', 'dictationEnabled')}</div></article>
-    <article class="card"><h2 class="card-title">Speech recognition</h2>
-      <div class="form-grid">
-        <label class="field">Transcription<select class="select" id="sttProvider"><option value="local" ${settings.sttProvider !== 'cloud' ? 'selected' : ''}>Local</option><option value="cloud" ${settings.sttProvider === 'cloud' ? 'selected' : ''}>Cloud API</option></select></label>
-        <label class="field">Speech engine<select class="select" id="asrEngine">${asrEngines().map((engine) => `<option value="${esc(engine.id)}" ${savedAsrEngine() === engine.id ? 'selected' : ''}>${esc(engine.label)}</option>`).join('')}</select><small class="card-note" id="asrEngineNote">${esc(asrEngineInfo(savedAsrEngine()).deviceHint || '')}</small></label>
-        <label class="field">Cloud service<select class="select" id="sttCloudProvider">${['openai', 'groq'].map((provider) => `<option value="${provider}" ${settings.sttCloudProvider === provider ? 'selected' : ''}>${provider}</option>`).join('')}</select></label>
-        <label class="field">Cloud model<input class="input" id="sttModel" value="${esc(settings.sttModel || 'whisper-1')}"></label>
-        <label class="field whisper-only-field">Performance preset<select class="select" id="performancePreset">${Object.entries(WHISPER_PRESETS).map(([id, item]) => `<option value="${esc(id)}" ${preset === id ? 'selected' : ''}>${esc(item.label)}${item.model ? ` · ${esc(item.model)}` : ''}</option>`).join('')}</select><small class="card-note" id="performancePresetNote">${esc(presetInfo.description)}</small></label>
-        <label class="field whisper-only-field">Whisper model<select class="select" id="whisper">${whisperModelOptions(selectedModel)}</select></label>
-        <label class="field whisper-only-field">Compute<select class="select" id="device"><option value="cpu" ${settings.whisperDevice !== 'cuda' ? 'selected' : ''}>CPU · int8</option><option value="cuda" ${settings.whisperDevice === 'cuda' ? 'selected' : ''}>NVIDIA GPU · float16</option></select></label>
-        <label class="field">Speech language<input class="input" id="asrLanguage" maxlength="40" placeholder="Auto / model default" value="${esc(settings.asrLanguage || '')}"><small class="card-note" id="asrLanguageNote">Use an ISO code such as en. Leave blank to auto-detect. Whisper and Qwen3-ASR honour this hint.</small></label>
-        <div class="field full" id="asrOptionalFields" ${savedAsrEngine() === 'whisper' ? 'hidden' : ''}>
-          <div class="form-grid">
-            <label class="field">Device<select class="select" id="asrDevice">${['auto', 'cpu', 'cuda'].map((value) => `<option value="${value}" ${settings.asrDevice === value ? 'selected' : ''}>${value === 'auto' ? 'Auto · GPU when compatible' : value.toUpperCase()}</option>`).join('')}</select><small class="card-note">CUDA is explicit: if you choose it, an unavailable GPU is an error, not a silent switch.</small></label>
-            <label class="field">Compute<select class="select" id="asrComputeType">${['auto', 'float32', 'float16', 'bfloat16'].map((value) => `<option value="${value}" ${settings.asrComputeType === value ? 'selected' : ''}>${value === 'auto' ? 'Auto' : value}</option>`).join('')}</select></label>
-            <label class="field">Chunk length · seconds<input class="input" id="asrChunkSeconds" type="number" min="1" max="120" step="1" value="${esc(settings.asrChunkSeconds ?? 30)}"><small class="card-note">Parakeet and Granite use chunks; Qwen handles long-form audio natively.</small></label>
-            <div class="row field full"><div class="row-main"><b>Request word timestamps</b><small>Only surfaced when a backend returns native word timing. Tokens are never relabeled as words.</small></div>${toggle('asrWordTimestamps', settings.asrWordTimestamps === true, 'Request word timestamps', 'asrWordTimestamps')}</div>
-            <div class="row field full"><div class="row-main"><b>Voice activity detection</b><small>Trim silence before local transcription. This does not change microphone capture.</small></div>${toggle('asrVad', settings.asrVad !== false, 'Voice activity detection', 'asrVad')}</div>
+    <article class="card">
+      <header class="card-head">
+        <h2 class="card-title">Dictation shortcut</h2>
+        <p class="card-desc">Hold a key to record, release to type the transcript.</p>
+      </header>
+      <div class="setting-group">
+        <div class="setting-row">
+          <div class="setting-main">
+            <div class="setting-label-line"><span class="setting-label">Shortcut</span>${infoTip('About the dictation shortcut', 'Ctrl+Space may conflict with Windows input switching.')}</div>
+            <span class="setting-desc">Start and stop dictation from anywhere on the desktop.</span>
           </div>
+          <div class="setting-control"><button class="button" type="button" data-edit-hotkey="dictation">Edit · ${esc(settings.dictationHotkey || 'Ctrl+Q')}</button></div>
         </div>
-        <label class="field">Microphone<select class="select" id="mic"><option value="">System default</option>${microphones.map((item) => `<option value="${esc(item.id)}" ${selected === item.id ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>
-        <button class="button" id="refreshMic" type="button">Refresh microphones</button>
-        <div class="field"><span>Input level</span><div class="input-meter"><i id="settingsMicLevel"></i></div></div>
-        <div class="row-side field full"><button class="button" id="micTest" type="button" ${micTestRunning ? 'disabled' : ''}>Mic test · record 3 seconds</button><span id="micTestResult" class="card-note">Records, plays back, then transcribes.</span></div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Enable dictation</span>
+            <span class="setting-desc">Listen for the shortcut while Voxa is running.</span>
+          </div>
+          <div class="setting-control">${toggle('page-dictationEnabled', settings.dictationEnabled !== false, 'Enable dictation', 'dictationEnabled')}</div>
+        </div>
       </div>
-      <article class="card"><h2 class="card-title">Voice replies</h2>
-        <div class="form-grid">
-          <div class="field full">
-            <span>Engine</span>
-            <div class="tts-engine-cards" role="radiogroup" aria-label="Voice engine">
-              <button type="button" class="tts-engine-card" data-tts-engine="windows" role="radio" aria-checked="false">
-                <span class="tts-engine-title">Windows (built-in)</span>
-                <small>Instant and offline. Robotic, but always available.</small>
-              </button>
-              <button type="button" class="tts-engine-card" data-tts-engine="kokoro" role="radio" aria-checked="false">
-                <span class="tts-engine-title">Kokoro <span class="badge info">Natural</span></span>
-                <small>Small local model. Warm, natural voices with a one-time download.</small>
-              </button>
-              <button type="button" class="tts-engine-card" data-tts-engine="omnivoice" role="radio" aria-checked="false">
-                <span class="tts-engine-title">OmniVoice (local) <span class="badge high-end" title="Needs a CUDA GPU for good speed. Best quality, voice cloning, 600+ languages.">High-end</span></span>
-                <small>Needs a CUDA GPU for good speed. Best quality, voice cloning, 600+ languages.</small>
-              </button>
-            </div>
-            <select class="select" id="ttsEngine" hidden>
-              <option value="windows" ${(settings.ttsEngine || 'windows') === 'windows' ? 'selected' : ''}>Windows (built-in)</option>
-              <option value="kokoro" ${settings.ttsEngine === 'kokoro' ? 'selected' : ''}>Kokoro · natural voice</option>
-              <option value="omnivoice" ${settings.ttsEngine === 'omnivoice' ? 'selected' : ''}>OmniVoice (local)</option>
-            </select>
-            <div class="tts-notice" id="ttsNotice" hidden></div>
-          </div>
-          <label class="field">Voice<select class="select" id="ttsVoice" ${(settings.ttsEngine || 'windows') !== 'kokoro' ? 'disabled' : ''}>${ttsVoiceOptions(settings.ttsVoice || 'af_heart')}</select><small class="card-note">Voice selection applies to Kokoro only.</small></label>
-          <label class="field">Speed · <span id="ttsSpeedVal">${(settings.ttsSpeed || 1.0).toFixed(1)}×</span><input type="range" class="full" id="ttsSpeed" min="0.7" max="1.4" step="0.05" value="${settings.ttsSpeed || 1.0}"></label>
-          <label class="field">Volume · <span id="ttsVolumeVal">${Math.round((settings.ttsVolume ?? 1.0) * 100)}%</span><input type="range" class="full" id="ttsVolume" min="0" max="1" step="0.05" value="${settings.ttsVolume ?? 1.0}"></label>
-          <div class="row-side field full"><button class="button primary" id="ttsPreview" type="button">Preview voice</button><span id="ttsPreviewResult" class="card-note"></span></div>
-        </div>
-        <div class="rows-card" style="padding:0;margin-top:14px">
-          <div class="row"><div class="row-main"><b>Use GPU for Kokoro</b><small>Load the voice model on CUDA when available; otherwise it falls back to CPU.</small></div>${toggle('ttsGpu', settings.ttsGpu === true, 'Use GPU for Kokoro', 'ttsGpu')}</div>
-          <div class="row"><div class="row-main"><b>Automatic voice fallback</b><small>If the selected Kokoro voice is unavailable, use Heart instead of failing.</small></div>${toggle('ttsAutoVoice', settings.ttsAutoVoice !== false, 'Automatic voice fallback', 'ttsAutoVoice')}</div>
-          <div class="row"><div class="row-main"><b>Battery saver</b><small>Use the built-in Windows voice while running on battery.</small></div>${toggle('ttsBatterySaver', settings.ttsBatterySaver !== false, 'Battery saver', 'ttsBatterySaver')}</div>
-        </div>
-        <div class="whisper-model-card" id="kokoroModelCard" style="margin-top:14px">
-          <div class="row-side" style="justify-content:space-between;align-items:flex-start">
-            <div class="row-main"><b id="kokoroSelectedName">Kokoro-82M Model</b><small class="card-note" id="kokoroSelectedMeta">Checking model status…</small></div>
-            <span class="badge info" id="kokoroStatusBadge">Checking</span>
-          </div>
-          <div class="whisper-facts"><span>Download <b>~86 MB</b></span><span>Location <b>AppData/kokoro</b></span></div>
-          <div class="row-side" style="justify-content:space-between;margin-top:10px"><span class="card-note" id="kokoroActionNote">One-time download required for natural voice replies.</span><button class="button primary" id="kokoroAction" type="button" data-action="kokoro-download">Download model</button><button class="button" id="kokoroCancel" type="button" data-action="kokoro-cancel" hidden>Cancel</button></div>
-        </div>
-        ${kokoroProgressPanel()}
-        <div class="omni-panel" id="ttsOmniPanel" hidden>
-          <div class="row-side" style="justify-content:space-between;align-items:flex-start">
-            <div class="row-main"><b>OmniVoice local model</b><small class="card-note" id="omniStatusNote">Reading the local runtime…</small></div>
-            <span class="badge info" id="omniStatusBadge">Checking</span>
-          </div>
-          <div class="form-grid" style="margin-top:12px">
-            <label class="field">Voice mode<select class="select" id="ttsOmniMode"><option value="auto" ${settings.ttsOmniMode !== 'design' && settings.ttsOmniMode !== 'clone' ? 'selected' : ''}>Automatic voice</option><option value="design" ${settings.ttsOmniMode === 'design' ? 'selected' : ''}>Design from a description</option><option value="clone" ${settings.ttsOmniMode === 'clone' ? 'selected' : ''}>Clone a reference clip</option></select></label>
-            <label class="field">Language<input class="input" id="ttsOmniLanguage" maxlength="40" placeholder="Auto detect" value="${esc(settings.ttsOmniLanguage || '')}"><small class="card-note">Name or ISO code, for example English or en. Leave blank to detect.</small></label>
-            <div class="field full" id="ttsOmniInstructWrap" hidden>
-              <span>Voice design</span>
-              <input type="hidden" id="ttsOmniInstruct" value="${esc(settings.ttsOmniInstruct || '')}">
-              <div class="omni-tag-groups">
-                ${OMNI_INSTRUCT_GROUPS.map((group) => `<div class="omni-tag-group"><span class="omni-tag-label">${esc(group.label)}</span><div class="omni-tags">${group.tags.map((tag) => `<button type="button" class="omni-tag" data-omni-tag="${esc(tag)}" aria-pressed="false">${esc(tag)}</button>`).join('')}</div></div>`).join('')}
-              </div>
-              <small class="card-note">OmniVoice accepts these style tags. Pick any combination; leave all unselected for the automatic voice.</small>
-              <small class="card-note omni-instruct-preview" id="ttsOmniInstructPreview"></small>
-            </div>
-            <div class="field full" id="ttsOmniCloneWrap" hidden>
-              <label class="field">Reference audio<input class="input" id="ttsOmniRefAudio" maxlength="1024" placeholder="Choose a short WAV or FLAC clip" value="${esc(settings.ttsOmniRefAudio || '')}"></label>
-              <div class="row-side"><button class="button" id="ttsOmniBrowse" type="button">Choose audio…</button><button class="button" id="ttsOmniClear" type="button">Clear</button></div>
-              <label class="field">Reference transcript · optional<input class="input" id="ttsOmniRefText" maxlength="400" placeholder="What is said in the clip" value="${esc(settings.ttsOmniRefText || '')}"></label>
-              <small class="card-note">Add the transcript to skip Whisper and start cloning immediately. Without it, the first clone loads the transcription model once (about 20 seconds).</small>
-            </div>
-            <label class="field">If OmniVoice fails<select class="select" id="ttsFallbackEngine"><option value="windows" ${settings.ttsFallbackEngine !== 'kokoro' ? 'selected' : ''}>Windows voice</option><option value="kokoro" ${settings.ttsFallbackEngine === 'kokoro' ? 'selected' : ''}>Kokoro</option></select><small class="card-note">The fallback speaks the rest of the reply immediately, and the Windows voice is the last resort.</small></label>
-          </div>
-          <div class="row-side" style="justify-content:space-between;margin-top:12px"><span class="card-note" id="omniGpuNote">Checking for an NVIDIA GPU…</span><span class="card-note">Location <b>AppData/omnivoice</b></span></div>
-          <div class="row-side" style="justify-content:flex-start;margin-top:10px">
-            <button class="button primary" id="omniSetup" type="button">Set up OmniVoice</button>
-            <button class="button" id="omniSetupCancel" type="button" hidden>Cancel setup</button>
-            <button class="button" id="omniRefresh" type="button">Check status</button>
-          </div>
-          <pre class="omni-setup-log" id="omniSetupLog" hidden></pre>
-        </div>
-      </article>
-      ${whisperModelCard()}
-      ${whisperProgressPanel()}
-      ${asrEngineCard()}
-      <p class="card-note">Models download into AppData. Downloads run in the background, show real progress here and on the Dashboard, and can be canceled or retried. Switching keeps the current model active until the new one is ready.</p>
     </article>
-    <button class="button primary" data-action="save-page">Save dictation settings</button>
+
+    <article class="card">
+      <header class="card-head">
+        <h2 class="card-title">Model &amp; Device</h2>
+        <p class="card-desc">Pick the speech engine, the model, and where it runs.</p>
+      </header>
+      <div class="setting-group">
+        <div class="setting-row">
+          <div class="setting-main">
+            <div class="setting-label-line"><span class="setting-label">Speech engine</span>${infoTipNote('About the speech engine', `<small class="card-note" id="asrEngineNote">${esc(asrEngineInfo(savedAsrEngine()).deviceHint || '')}</small>`)}</div>
+            <span class="setting-desc">Engine that turns recorded speech into text.</span>
+          </div>
+          <div class="setting-control">
+            <select class="select" id="asrEngine">${asrEngines().map((engine) => `<option value="${esc(engine.id)}" ${savedAsrEngine() === engine.id ? 'selected' : ''}>${esc(engine.label)}</option>`).join('')}</select>
+          </div>
+        </div>
+        <div class="setting-row whisper-only-field" ${hiddenForWhisper}>
+          <div class="setting-main">
+            <span class="setting-label">Whisper model</span>
+            <span class="setting-desc">Model file loaded by the bundled Whisper engine.</span>
+          </div>
+          <div class="setting-control"><select class="select" id="whisper">${whisperModelOptions(selectedModel)}</select></div>
+        </div>
+        <div class="setting-row whisper-only-field" ${hiddenForWhisper}>
+          <div class="setting-main">
+            <div class="setting-label-line"><span class="setting-label">Performance preset</span>${infoTipNote('About the performance preset', `<small class="card-note" id="performancePresetNote">${esc(presetInfo.description)}</small>`)}</div>
+            <span class="setting-desc">Trade-off between speed, accuracy, and download size.</span>
+          </div>
+          <div class="setting-control">
+            <select class="select" id="performancePreset">${Object.entries(WHISPER_PRESETS).map(([id, item]) => `<option value="${esc(id)}" ${preset === id ? 'selected' : ''}>${esc(item.label)}${item.model ? ` · ${esc(item.model)}` : ''}</option>`).join('')}</select>
+          </div>
+        </div>
+        <div class="setting-row whisper-only-field" ${hiddenForWhisper}>
+          <div class="setting-main">
+            <span class="setting-label">Compute</span>
+            <span class="setting-desc">Run Whisper on the CPU or an NVIDIA GPU.</span>
+          </div>
+          <div class="setting-control">
+            <select class="select" id="device"><option value="cpu" ${settings.whisperDevice !== 'cuda' ? 'selected' : ''}>CPU · int8</option><option value="cuda" ${settings.whisperDevice === 'cuda' ? 'selected' : ''}>NVIDIA GPU · float16</option></select>
+          </div>
+        </div>
+        <div class="setting-row asr-optional-field" ${hiddenForOptional}>
+          <div class="setting-main">
+            <div class="setting-label-line"><span class="setting-label">Device</span>${infoTip('About the device setting', 'CUDA is explicit: if you choose it, an unavailable GPU is an error, not a silent switch.')}</div>
+            <span class="setting-desc">Hardware used to run the optional speech engine.</span>
+          </div>
+          <div class="setting-control">
+            <select class="select" id="asrDevice">${['auto', 'cpu', 'cuda'].map((value) => `<option value="${value}" ${settings.asrDevice === value ? 'selected' : ''}>${value === 'auto' ? 'Auto · GPU when compatible' : value.toUpperCase()}</option>`).join('')}</select>
+          </div>
+        </div>
+        <div class="setting-row asr-optional-field" ${hiddenForOptional}>
+          <div class="setting-main">
+            <span class="setting-label">Compute</span>
+            <span class="setting-desc">Numeric precision for the optional speech engine.</span>
+          </div>
+          <div class="setting-control">
+            <select class="select" id="asrComputeType">${['auto', 'float32', 'float16', 'bfloat16'].map((value) => `<option value="${value}" ${settings.asrComputeType === value ? 'selected' : ''}>${value === 'auto' ? 'Auto' : value}</option>`).join('')}</select>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header class="card-head">
+        <h2 class="card-title">Transcription</h2>
+        <p class="card-desc">Send audio locally or to a cloud service, and shape the request.</p>
+      </header>
+      <div class="setting-group">
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Transcription</span>
+            <span class="setting-desc">Run recognition on this PC or through a cloud API.</span>
+          </div>
+          <div class="setting-control">
+            <select class="select" id="sttProvider"><option value="local" ${settings.sttProvider !== 'cloud' ? 'selected' : ''}>Local</option><option value="cloud" ${settings.sttProvider === 'cloud' ? 'selected' : ''}>Cloud API</option></select>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Cloud service</span>
+            <span class="setting-desc">Provider used when transcription runs in the cloud.</span>
+          </div>
+          <div class="setting-control">
+            <select class="select" id="sttCloudProvider">${['openai', 'groq'].map((provider) => `<option value="${provider}" ${settings.sttCloudProvider === provider ? 'selected' : ''}>${provider}</option>`).join('')}</select>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Cloud model</span>
+            <span class="setting-desc">Model name sent to the cloud provider.</span>
+          </div>
+          <div class="setting-control">
+            <input class="input" id="sttModel" value="${esc(settings.sttModel || 'whisper-1')}">
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <div class="setting-label-line"><span class="setting-label">Speech language</span>${infoTipNote('About the speech language', `<small class="card-note ${asrEngineInfo(settings.asrEngine || 'whisper').languageHint === true ? '' : 'fallback-warning'}" id="asrLanguageNote">Use an ISO code such as en. Leave blank to auto-detect. Whisper and Qwen3-ASR honour this hint.</small>`)}</div>
+            <span class="setting-desc">Language hint passed to engines that support one.</span>
+          </div>
+          <div class="setting-control">
+            <input class="input" id="asrLanguage" maxlength="40" placeholder="Auto / model default" value="${esc(settings.asrLanguage || '')}">
+          </div>
+        </div>
+        <div class="setting-row asr-optional-field" ${hiddenForOptional}>
+          <div class="setting-main">
+            <div class="setting-label-line"><span class="setting-label">Chunk length</span>${infoTip('About chunk length', 'Parakeet and Granite use chunks; Qwen handles long-form audio natively.')}</div>
+            <span class="setting-desc">Maximum audio sent per optional-engine request.</span>
+          </div>
+          <div class="setting-control">
+            <div class="stepper">
+              <button type="button" class="stepper-btn" data-stepper-step="-1" aria-label="Decrease chunk length">−</button>
+              <div class="stepper-field">
+                <input class="stepper-input" id="asrChunkSeconds" type="number" min="1" max="120" step="1" value="${esc(settings.asrChunkSeconds ?? 30)}">
+                <span class="stepper-unit">s</span>
+              </div>
+              <button type="button" class="stepper-btn" data-stepper-step="1" aria-label="Increase chunk length">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="setting-row asr-optional-field" ${hiddenForOptional}>
+          <div class="setting-main">
+            <div class="setting-label-line"><span class="setting-label">Request word timestamps</span>${infoTip('About word timestamps', 'Only surfaced when a backend returns native word timing. Tokens are never relabeled as words.')}</div>
+            <span class="setting-desc">Include word-level timing when the engine returns it.</span>
+          </div>
+          <div class="setting-control">${toggle('asrWordTimestamps', settings.asrWordTimestamps === true, 'Request word timestamps', 'asrWordTimestamps')}</div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header class="card-head">
+        <h2 class="card-title">Voice Activity Detection</h2>
+        <p class="card-desc">Skip silent stretches before optional local engines transcribe.</p>
+      </header>
+      <div class="setting-group">
+        <div class="setting-row asr-optional-field" ${hiddenForOptional}>
+          <div class="setting-main">
+            <div class="setting-label-line"><span class="setting-label">Voice activity detection</span>${infoTip('About voice activity detection', 'Trim silence before local transcription. This does not change microphone capture.')}</div>
+            <span class="setting-desc">Drop silence before local transcription.</span>
+          </div>
+          <div class="setting-control">${toggle('asrVad', settings.asrVad !== false, 'Voice activity detection', 'asrVad')}</div>
+        </div>
+      </div>
+      <p class="card-note whisper-only-field" ${hiddenForWhisper}>Whisper handles silence on its own. Voice activity detection applies to optional local engines such as Parakeet, Qwen3-ASR, and Granite.</p>
+    </article>
+
+    <article class="card">
+      <header class="card-head">
+        <h2 class="card-title">Microphone</h2>
+        <p class="card-desc">Pick the input device and check that Voxa hears you.</p>
+      </header>
+      <div class="setting-group">
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Microphone</span>
+            <span class="setting-desc">Input device used for dictation and microphone tests.</span>
+          </div>
+          <div class="setting-control">
+            <div class="input-action">
+              <select class="select" id="mic"><option value="">System default</option>${microphones.map((item) => `<option value="${esc(item.id)}" ${selected === item.id ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select>
+              <button class="icon-button" id="refreshMic" type="button" aria-label="Refresh microphones" title="Refresh microphones">${refreshIcon}</button>
+            </div>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Input level</span>
+            <span class="setting-desc">Live volume from the selected microphone.</span>
+          </div>
+          <div class="setting-control">
+            <div class="meter-box">
+              <div class="input-meter" aria-hidden="true"><i id="settingsMicLevel"></i></div>
+              <span class="meter-caption">Speak to test</span>
+            </div>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Mic test</span>
+            <span class="setting-desc">Record a 3-second clip, play it back, then transcribe it.</span>
+            <span class="card-note setting-result" id="micTestResult">Records, plays back, then transcribes.</span>
+          </div>
+          <div class="setting-control">
+            <button class="button" id="micTest" type="button" ${micTestRunning ? 'disabled' : ''}>Test microphone</button>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header class="card-head">
+        <h2 class="card-title">Voice replies</h2>
+        <p class="card-desc">Choose how Voxa reads answers aloud.</p>
+      </header>
+      <div class="setting-group">
+        <div class="setting-block">
+          <div class="setting-main">
+            <span class="setting-label">Engine</span>
+            <span class="setting-desc">Which voice speaks replies. Each works offline once ready.</span>
+          </div>
+          <div class="tts-engine-cards" role="radiogroup" aria-label="Voice engine">
+            <button type="button" class="tts-engine-card" data-tts-engine="windows" role="radio" aria-checked="false">
+              <span class="tts-engine-title">Windows (built-in)</span>
+              <small>Instant and offline. Robotic, but always available.</small>
+            </button>
+            <button type="button" class="tts-engine-card" data-tts-engine="kokoro" role="radio" aria-checked="false">
+              <span class="tts-engine-title">Kokoro <span class="badge info">Natural</span></span>
+              <small>Small local model. Warm, natural voices with a one-time download.</small>
+            </button>
+            <button type="button" class="tts-engine-card" data-tts-engine="omnivoice" role="radio" aria-checked="false">
+              <span class="tts-engine-title">OmniVoice (local) <span class="badge high-end" title="Needs a CUDA GPU for good speed. Best quality, voice cloning, 600+ languages.">High-end</span></span>
+              <small>Needs a CUDA GPU for good speed. Best quality, voice cloning, 600+ languages.</small>
+            </button>
+          </div>
+          <select class="select" id="ttsEngine" hidden>
+            <option value="windows" ${(settings.ttsEngine || 'windows') === 'windows' ? 'selected' : ''}>Windows (built-in)</option>
+            <option value="kokoro" ${settings.ttsEngine === 'kokoro' ? 'selected' : ''}>Kokoro · natural voice</option>
+            <option value="omnivoice" ${settings.ttsEngine === 'omnivoice' ? 'selected' : ''}>OmniVoice (local)</option>
+          </select>
+          <div class="tts-notice" id="ttsNotice" hidden></div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Voice</span>
+            <span class="setting-desc">Voice used when the Kokoro engine is active.</span>
+          </div>
+          <div class="setting-control"><select class="select" id="ttsVoice" ${(settings.ttsEngine || 'windows') !== 'kokoro' ? 'disabled' : ''}>${ttsVoiceOptions(settings.ttsVoice || 'af_heart')}</select></div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Speed</span>
+            <span class="setting-desc">Playback rate for spoken replies.</span>
+          </div>
+          <div class="setting-control">
+            <div class="range-control">
+              <input type="range" id="ttsSpeed" min="0.7" max="1.4" step="0.05" value="${settings.ttsSpeed || 1.0}" aria-label="Speech speed">
+              <span class="range-val" id="ttsSpeedVal">${(settings.ttsSpeed || 1.0).toFixed(1)}×</span>
+            </div>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Volume</span>
+            <span class="setting-desc">Output level for spoken replies.</span>
+          </div>
+          <div class="setting-control">
+            <div class="range-control">
+              <input type="range" id="ttsVolume" min="0" max="1" step="0.05" value="${settings.ttsVolume ?? 1.0}" aria-label="Speech volume">
+              <span class="range-val" id="ttsVolumeVal">${Math.round((settings.ttsVolume ?? 1.0) * 100)}%</span>
+            </div>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Preview</span>
+            <span class="setting-desc">Speak a short sample with the current voice settings.</span>
+            <span class="card-note setting-result" id="ttsPreviewResult"></span>
+          </div>
+          <div class="setting-control"><button class="button primary" id="ttsPreview" type="button">Preview voice</button></div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Use GPU for Kokoro</span>
+            <span class="setting-desc">Load the voice model on CUDA when available; otherwise use the CPU.</span>
+          </div>
+          <div class="setting-control">${toggle('ttsGpu', settings.ttsGpu === true, 'Use GPU for Kokoro', 'ttsGpu')}</div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Automatic voice fallback</span>
+            <span class="setting-desc">Use Heart if the selected Kokoro voice is unavailable.</span>
+          </div>
+          <div class="setting-control">${toggle('ttsAutoVoice', settings.ttsAutoVoice !== false, 'Automatic voice fallback', 'ttsAutoVoice')}</div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-main">
+            <span class="setting-label">Battery saver</span>
+            <span class="setting-desc">Use the built-in Windows voice while on battery.</span>
+          </div>
+          <div class="setting-control">${toggle('ttsBatterySaver', settings.ttsBatterySaver !== false, 'Battery saver', 'ttsBatterySaver')}</div>
+        </div>
+      </div>
+      <div class="whisper-model-card" id="kokoroModelCard">
+        <div class="row-side" style="justify-content:space-between;align-items:flex-start">
+          <div class="row-main"><b id="kokoroSelectedName">Kokoro-82M Model</b><small class="card-note" id="kokoroSelectedMeta">Checking model status…</small></div>
+          <span class="badge info" id="kokoroStatusBadge">Checking</span>
+        </div>
+        <div class="whisper-facts"><span>Download <b>~86 MB</b></span><span>Location <b>AppData/kokoro</b></span></div>
+        <div class="row-side" style="justify-content:space-between;margin-top:10px"><span class="card-note" id="kokoroActionNote">One-time download required for natural voice replies.</span><button class="button primary" id="kokoroAction" type="button" data-action="kokoro-download">Download model</button><button class="button" id="kokoroCancel" type="button" data-action="kokoro-cancel" hidden>Cancel</button></div>
+      </div>
+      ${kokoroProgressPanel()}
+      <div class="omni-panel" id="ttsOmniPanel" hidden>
+        <div class="row-side" style="justify-content:space-between;align-items:flex-start">
+          <div class="row-main"><b>OmniVoice local model</b><small class="card-note" id="omniStatusNote">Reading the local runtime…</small></div>
+          <span class="badge info" id="omniStatusBadge">Checking</span>
+        </div>
+        <div class="form-grid" style="margin-top:12px">
+          <label class="field">Voice mode<select class="select" id="ttsOmniMode"><option value="auto" ${settings.ttsOmniMode !== 'design' && settings.ttsOmniMode !== 'clone' ? 'selected' : ''}>Automatic voice</option><option value="design" ${settings.ttsOmniMode === 'design' ? 'selected' : ''}>Design from a description</option><option value="clone" ${settings.ttsOmniMode === 'clone' ? 'selected' : ''}>Clone a reference clip</option></select></label>
+          <label class="field">Language<input class="input" id="ttsOmniLanguage" maxlength="40" placeholder="Auto detect" value="${esc(settings.ttsOmniLanguage || '')}"><small class="card-note">Name or ISO code, for example English or en. Leave blank to detect.</small></label>
+          <div class="field full" id="ttsOmniInstructWrap" hidden>
+            <span>Voice design</span>
+            <input type="hidden" id="ttsOmniInstruct" value="${esc(settings.ttsOmniInstruct || '')}">
+            <div class="omni-tag-groups">
+              ${OMNI_INSTRUCT_GROUPS.map((group) => `<div class="omni-tag-group"><span class="omni-tag-label">${esc(group.label)}</span><div class="omni-tags">${group.tags.map((tag) => `<button type="button" class="omni-tag" data-omni-tag="${esc(tag)}" aria-pressed="false">${esc(tag)}</button>`).join('')}</div></div>`).join('')}
+            </div>
+            <small class="card-note">OmniVoice accepts these style tags. Pick any combination; leave all unselected for the automatic voice.</small>
+            <small class="card-note omni-instruct-preview" id="ttsOmniInstructPreview"></small>
+          </div>
+          <div class="field full" id="ttsOmniCloneWrap" hidden>
+            <label class="field">Reference audio<input class="input" id="ttsOmniRefAudio" maxlength="1024" placeholder="Choose a short WAV or FLAC clip" value="${esc(settings.ttsOmniRefAudio || '')}"></label>
+            <div class="row-side"><button class="button" id="ttsOmniBrowse" type="button">Choose audio…</button><button class="button" id="ttsOmniClear" type="button">Clear</button></div>
+            <label class="field">Reference transcript · optional<input class="input" id="ttsOmniRefText" maxlength="400" placeholder="What is said in the clip" value="${esc(settings.ttsOmniRefText || '')}"></label>
+            <small class="card-note">Add the transcript to skip Whisper and start cloning immediately. Without it, the first clone loads the transcription model once (about 20 seconds).</small>
+          </div>
+          <label class="field">If OmniVoice fails<select class="select" id="ttsFallbackEngine"><option value="windows" ${settings.ttsFallbackEngine !== 'kokoro' ? 'selected' : ''}>Windows voice</option><option value="kokoro" ${settings.ttsFallbackEngine === 'kokoro' ? 'selected' : ''}>Kokoro</option></select><small class="card-note">The fallback speaks the rest of the reply immediately, and the Windows voice is the last resort.</small></label>
+        </div>
+        <div class="row-side" style="justify-content:space-between;margin-top:12px"><span class="card-note" id="omniGpuNote">Checking for an NVIDIA GPU…</span><span class="card-note">Location <b>AppData/omnivoice</b></span></div>
+        <div class="row-side" style="justify-content:flex-start;margin-top:10px">
+          <button class="button primary" id="omniSetup" type="button">Set up OmniVoice</button>
+          <button class="button" id="omniSetupCancel" type="button" hidden>Cancel setup</button>
+          <button class="button" id="omniRefresh" type="button">Check status</button>
+        </div>
+        <pre class="omni-setup-log" id="omniSetupLog" hidden></pre>
+      </div>
+    </article>
+
+    ${whisperModelCard()}
+    ${whisperProgressPanel()}
+    ${asrEngineCard()}
+    <p class="card-note">Models download into AppData. Downloads run in the background, show real progress here and on the Dashboard, and can be canceled or retried. Switching keeps the current model active until the new one is ready.</p>
+    <div class="page-actions"><button class="button primary" type="button" data-action="save-page">Save dictation settings</button></div>
   </div>`;
 }
 
@@ -1673,7 +1976,7 @@ async function refreshComboModels(combo, { force = false } = {}) {
     const urlInput = document.getElementById(urlSource);
     if (urlInput?.value.trim()) config.url = urlInput.value.trim();
   }
-  if (providerNeedsKey(provider)) {
+  if (providerUsesKey(provider)) {
     const keyInput = combo.dataset.modelKind === 'fallback' ? $('#fallbackKey') : $('#chatKey');
     const typedKey = keyInput?.value.trim();
     if (typedKey) config.apiKey = typedKey;
@@ -1727,11 +2030,7 @@ function updateProviderControls() {
   const detect = $('#detectProvider');
   if (detect) detect.hidden = provider !== FREELLMAPI_PROVIDER;
   const key = $('#chatKey');
-  if (key) {
-    key.placeholder = data.keyStatus?.[provider]
-      ? 'Saved securely · enter to replace'
-      : providerNeedsKey(provider) ? 'Required' : 'Not needed for this provider';
-  }
+  if (key) key.placeholder = providerKeyPlaceholder(provider, Boolean(data.keyStatus?.[provider]));
 }
 
 function updateFallbackControls() {
@@ -1883,7 +2182,7 @@ function agent() {
         <label class="field">Provider<select class="select" id="chatProvider">${providerOptions}</select></label>
         <div class="field"><label for="chatUrl">Base URL</label><div class="input-action"><input class="input" id="chatUrl" value="${esc(config.url || '')}"><button class="button" id="detectProvider" type="button" data-action="detect-provider" ${provider === FREELLMAPI_PROVIDER ? '' : 'hidden'}>Detect</button></div><small class="card-note">Remote addresses must use HTTPS. http:// is allowed only for localhost.</small></div>
         <div class="field"><label for="chatModel">Model</label>${modelCombo('chatModel', config.model || '', 'chatProvider', 'chat')}</div>
-        <label class="field">API key<input class="input" id="chatKey" type="password" autocomplete="off" placeholder="${keySaved ? 'Saved securely · enter to replace' : providerNeedsKey(provider) ? 'Required' : 'Not needed for this provider'}"></label>
+        <label class="field">API key<input class="input" id="chatKey" type="password" autocomplete="off" placeholder="${providerKeyPlaceholder(provider, keySaved)}"></label>
         <label class="field">Fallback provider<select class="select" id="fallbackProvider">${fallbackOptions}</select></label>
         <div class="field" id="fallbackModelField" ${fallbackProvider === 'none' ? 'hidden' : ''}><label for="fallbackModel">Fallback model</label>${modelCombo('fallbackModel', fallbackModel, 'fallbackProvider', 'fallback')}</div>
         <label class="field" id="fallbackKeyField" ${fallbackProvider === 'none' || !fallbackCloud ? 'hidden' : ''}>Fallback API key<input class="input" id="fallbackKey" type="password" autocomplete="off" placeholder="${fallbackKeySaved ? 'Saved securely · enter to replace' : 'Required'}"></label>
@@ -2967,6 +3266,31 @@ function wire() {
   if (refreshMic) refreshMic.onclick = () => void refreshMicrophones();
   const micTest = $('#micTest');
   if (micTest) micTest.onclick = () => void runMicTest();
+  const chunkInput = $('#asrChunkSeconds');
+  if (chunkInput) {
+    const bounds = () => [Number(chunkInput.min) || 1, Number(chunkInput.max) || 120];
+    const normalizeChunk = () => {
+      const [min, max] = bounds();
+      const raw = Number(chunkInput.value);
+      const next = Number.isFinite(raw) && chunkInput.value !== ''
+        ? Math.min(max, Math.max(min, Math.round(raw)))
+        : Number(settings.asrChunkSeconds) || min;
+      chunkInput.value = String(next);
+      return next;
+    };
+    $$('.stepper-btn[data-stepper-step]').forEach((button) => {
+      button.onclick = () => {
+        const [min, max] = bounds();
+        const raw = chunkInput.value === '' ? Number(settings.asrChunkSeconds) || min : Number(chunkInput.value);
+        const base = Number.isFinite(raw) ? raw : min;
+        const step = Number(button.dataset.stepperStep) || 0;
+        chunkInput.value = String(Math.min(max, Math.max(min, Math.round(base + step))));
+        chunkInput.dispatchEvent(new Event('input', { bubbles: true }));
+        chunkInput.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+    });
+    chunkInput.onchange = normalizeChunk;
+  }
   const performancePreset = $('#performancePreset');
   if (performancePreset) performancePreset.onchange = () => void chooseWhisperPreset(performancePreset.value);
   const asrEngine = $('#asrEngine');
@@ -3284,7 +3608,7 @@ async function handleAction(action, button) {
       const status = $('#providerStatus');
       if (status) status.textContent = 'Detecting FreeLLMAPI…';
       try {
-        const result = await api.detectProvider();
+        const result = await api.detectProvider($('#chatKey')?.value.trim() || '');
         if ($('#chatUrl')) $('#chatUrl').value = result.url;
         if (status) status.textContent = `Detected FreeLLMAPI at ${result.url}`;
         const combo = $('[data-model-combo][data-model-kind="chat"]');

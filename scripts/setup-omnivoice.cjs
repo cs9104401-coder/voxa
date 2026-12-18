@@ -24,6 +24,16 @@ const TORCH_VERSION = '2.8.0';
 const CUDA_INDEX = 'https://download.pytorch.org/whl/cu128';
 const CPU_INDEX = 'https://download.pytorch.org/whl/cpu';
 const ASR_MODEL = 'openai/whisper-large-v3-turbo';
+const OMNI_MODEL_REVISION = '3fc979d1cd72492cd679c5ac2611e0d7ac047ba1';
+const OMNI_TOKENIZER_REVISION = '0e3a9177c2991016b8e5e17d23aa474ee665bef2';
+const ASR_MODEL_REVISION = '41f01f3fe87f28c78e2fbf8b568835947dd65ed9';
+const PINNED_PACKAGES = [
+  'omnivoice==0.2.1',
+  'soundfile==0.14.0',
+  'fastapi==0.159.1',
+  'uvicorn==0.54.0',
+  'huggingface_hub==2.2.0'
+];
 
 function usage() {
   console.log(`Usage: npm run setup:omnivoice -- [options]
@@ -271,7 +281,7 @@ async function installTorch(python, wantCuda) {
 async function installPackages(python) {
   await run(python, [
     '-m', 'pip', 'install', '--upgrade',
-    'omnivoice', 'soundfile', 'fastapi', 'uvicorn'
+    ...PINNED_PACKAGES
   ]);
 }
 
@@ -284,6 +294,7 @@ async function downloadModel(python, modelDir) {
     `model_dir = ${JSON.stringify(modelDir)}`,
     'snapshot_download(',
     '    repo_id="k2-fsa/OmniVoice",',
+    `    revision=${JSON.stringify(OMNI_MODEL_REVISION)},`,
     '    local_dir=model_dir,',
     '    max_workers=4,',
     '    token=os.environ.get("HF_TOKEN") or None,',
@@ -304,6 +315,7 @@ async function downloadTokenizerIfMissing(python, modelDir) {
     `tokenizer_dir = ${JSON.stringify(tokenizerDir)}`,
     'snapshot_download(',
     '    repo_id="eustlb/higgs-audio-v2-tokenizer",',
+    `    revision=${JSON.stringify(OMNI_TOKENIZER_REVISION)},`,
     '    local_dir=tokenizer_dir,',
     '    max_workers=4,',
     '    token=os.environ.get("HF_TOKEN") or None,',
@@ -322,6 +334,7 @@ async function downloadAsrModel(python) {
     'from huggingface_hub import snapshot_download',
     `snapshot_download(`,
     `    repo_id=${JSON.stringify(ASR_MODEL)},`,
+    `    revision=${JSON.stringify(ASR_MODEL_REVISION)},`,
     '    max_workers=4,',
     '    token=os.environ.get("HF_TOKEN") or None,',
     ')',

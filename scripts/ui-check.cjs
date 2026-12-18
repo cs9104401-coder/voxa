@@ -4,12 +4,12 @@
  * Voxa UI QA tool — read-only visual + DOM audit.
  *
  * Run:  node scripts/ui-check.cjs [--only <state|page|leg>] [--quick]
- *                                       [--scales 100,125,150]
+ *                                       [--scales 100,125,150,200]
  *
  * Launches its OWN isolated Electron instance (fresh temp userData profile,
  * deleted at exit) and drives the REAL overlay (lib/overlay.cjs) and the REAL
  * dashboard (renderer/settings.html) through every island state and dashboard
- * page at Windows scale 100/125/150% while emulating prefers-reduced-motion
+ * page at Windows scale 100/125/150/200% while emulating prefers-reduced-motion
  * on ('reduce') and off (no-preference) via CDP.
  *
  * Isolation contract:
@@ -107,11 +107,18 @@ const argOf = (name) => {
 };
 const ONLY = argOf('--only');
 const QUICK = argv.includes('--quick');
-const SCALES = (argOf('--scales') || '100,125,150').split(',').map((v) => Number(v.trim())).filter(Boolean);
+const SCALES = (argOf('--scales') || '100,125,150,200').split(',').map((v) => Number(v.trim())).filter(Boolean);
 const SETTLE_DEFAULT = QUICK ? 1500 : 2300;
 const SETTLE_WIDE = QUICK ? 1800 : 2900;
 
-const want = (name) => !ONLY || String(name).toLowerCase() === String(ONLY).toLowerCase();
+const want = (name) => {
+  if (!ONLY) return true;
+  const only = String(ONLY).toLowerCase();
+  const target = String(name).toLowerCase();
+  // `--only island` / `--only states` run the whole overlay state leg.
+  if (only === 'island' || only === 'states') return STATES.some((s) => s.name === target);
+  return target === only;
+};
 
 // ---------------------------------------------------------------------------
 // PNG helpers (decode only, no dependencies)
